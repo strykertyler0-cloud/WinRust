@@ -96,17 +96,13 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         }
         ST.with_borrow_mut(|st| { st.list = list; st.main_list = list; st.glist = glist; st.ghiml = ghiml; st.tab = tab; st.edit = edit; st.tabs = vec![Tab::new(PathBuf::new())]; });
         if !desk() { details::init(h); }
-        if !desk() { ui::place_edit(tab); }
+        if !desk() { ui::place_edit(tab); if ui::win11::on() { ui::win11::reframe(h); } }
         clipcue::listen(h); // cut / copied files wait with a cue (#681)
         crate::shell_badges::listen(h); // overlay badges follow shell image-list changes
-        let _ = sh::register_drop(list as _, h as isize);
-        if !glist.is_null() { let _ = sh::register_drop(glist as _, h as isize); }
-        if !desk() { let _ = sh::register_drop(ui::nav_window() as _, h as isize); } // drops onto the left pane's folders
-        if !desk() { let _ = sh::register_tab_drop(tab as _, h as isize); } // files dropped onto a tab go to its folder
-        if desk() && icons_hidden() { ShowWindow(list, SW_HIDE); }
-        // OLE finds the parent through transparent list margins or the live desktop wallpaper.
-        let _ = sh::register_drop(h as _, h as isize);
         if desk() {
+            // OLE finds the parent through the live desktop wallpaper; a folder window does this in `first_paint::finish`
+            for target in [list, h] { let _ = sh::register_drop(target as _, h as isize); }
+            if icons_hidden() { ShowWindow(list, SW_HIDE); }
             load(h, sh::desktop_dirs().into_iter().next().unwrap_or_default());
             use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos};
             let mut dirs: Vec<PathBuf> = [&FOLDERID_Desktop, &FOLDERID_Downloads, &FOLDERID_Documents, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Videos].iter().filter_map(|id| sh::known_dir(id)).collect();
@@ -179,6 +175,8 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
             29 => tab_give(h, lp as usize), // a tab was dropped on another explorer window: remove it, or close this window if it was the last
             30 => { if let Some(p) = ui::nav_path(lp as usize).filter(|p| ui::can_open_nav_in_tab(p)) { tab_open(p); } }
             31..=34 => tab_menu_cmd(h, wp, lp as usize),
+            35 => ui::win11::share(h),
+            36 => desktop::sort_menu::drop_down(h), // the Windows 11 command bar's Sort button
             21 => { if let Some(p) = ui::crumb_path(lp as usize) { go(h, p); } } // a part of the path in the address pill
             _ => {}
         }

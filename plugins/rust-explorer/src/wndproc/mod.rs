@@ -5,6 +5,7 @@ pub(crate) use events::dispatch_loop_key;
 
 pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        if !desk() && let Some(done) = ui::win11::message(h, m, wp, lp) { return done; }
         winrust_common::launch::refresh_env(m, lp);
         if !desk() && m != WM_NULL && m == pins::changed_msg() { if wp != h as usize { ui::nav_refresh_pins(); } return 0; }
         if !desk() && m != WM_NULL && m == folders::changed_msg() { if wp != h as usize && !ui::searching() && folders::changed_is(lp, &cur_dir()) { reload_kept(h); } return 0; }
@@ -282,7 +283,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             winrust_common::touch::WM_GESTURE if !desk() => events::on_gesture(h, m, wp, lp),
             // a left press in the list margins starts the drag in the list, like a drag inside the list
             WM_LBUTTONDOWN if !desk() => {
-                if ui::forward_margin_press(h, wp, lp) { 0 } else { DefWindowProcW(h, m, wp, lp) }
+                if ui::win11::status_click(h, lp as i16 as i32, (lp >> 16) as i16 as i32) || ui::forward_margin_press(h, wp, lp) { 0 } else { DefWindowProcW(h, m, wp, lp) }
             }
             // the list margins belong to the window, not the list: right-clicking them opens the folder's own menu
             WM_RBUTTONUP if !desk() => {

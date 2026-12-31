@@ -137,6 +137,6 @@ pub fn reset_all() {
     set_start_left(false);
     set_alttab_per_monitor(false);
     let _ = try_set_corners(Corners::Style);
-    Theme { name: String::new(), style: Style::Normal, colors: [u32::MAX; 8], opacity: 100 }.apply();
+    Theme { name: String::new(), style: super::default_style(), colors: [u32::MAX; 8], opacity: 100 }.apply();
 }
 

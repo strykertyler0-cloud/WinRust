@@ -109,13 +109,15 @@ unsafe fn reserve_width(f_bold: HFONT, f_small: HFONT, c: WidthContext) -> i32 {
 pub(crate) fn clock_cell() -> i32 {
     unsafe {
         let [_, f_small, _, f_bold] = bar_fonts();
+        // Windows 11 sets both lines in the small regular face, and the bell stands beside them
+        let (f_bold, bell) = if style().is_win11() { (f_small, sc(crate::paint::win11::BELL_W)) } else { (f_bold, 0) };
         let context = crate::clock::width_context();
         let texts = clock_texts();
         let (Some(bold), Some(small)) = (font_id(f_bold), font_id(f_small)) else {
-            return live_width(f_bold, f_small, &texts);
+            return bell + live_width(f_bold, f_small, &texts);
         };
         let key = Key { scale: SCALE.get().to_bits(), fonts: [bold, small], context };
-        WIDTH.with_borrow_mut(|c| {
+        bell + WIDTH.with_borrow_mut(|c| {
             c.width(key, texts, |k| reserve_width(f_bold, f_small, k.context), |s| live_width(f_bold, f_small, s))
         })
     }

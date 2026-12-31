@@ -3,18 +3,18 @@
 use super::*;
 
 pub(super) unsafe fn reset_section(h: HWND, s: usize) {
-    use i18n::style::{self as st, Style};
+    use i18n::style as st;
     if bar_settings_locked() && s != 7 {
         RESET_ARMED.set(false);
         InvalidateRect(h, null(), 0);
         return; // the policy forbids changing bar settings: their reset too, as in `activate`
     }
     macro_rules! off {
-        ($($o:expr),*) => {{ $(crate::set_opt($o, 0));* }};
+        ($($o:expr),*) => {{ $(crate::reset_opt($o));* }};
     }
     match s {
         0 => {
-            st::Theme { name: String::new(), style: Style::Normal, colors: [u32::MAX; 8], opacity: 100 }.apply();
+            st::Theme { name: String::new(), style: st::default_style(), colors: [u32::MAX; 8], opacity: 100 }.apply();
             crate::set_opt(Opt::PreviewGlass, 1);
             off!(Opt::DimIdle, Opt::DimStrength, Opt::DimDelay, Opt::FlatBar, Opt::OpaqueMaximized, Opt::ClickThroughGaps, Opt::NoTrayLine);
             relook(false);
@@ -44,7 +44,7 @@ pub(super) unsafe fn reset_section(h: HWND, s: usize) {
             st::set_start_left(false);
             st::set_tray_all(false);
             off!(Opt::StartProgram, Opt::StartFirst, Opt::NeverCombine, Opt::NoSearch, Opt::SearchPill, Opt::NoTaskView, Opt::NoStore, Opt::StartGrid, Opt::StartWin7, Opt::StartAll, Opt::NoDiscordCount, Opt::Keyboard, Opt::NoLang, Opt::NoNet, Opt::NoSound, Opt::ClassicFlyouts, Opt::NoBatteryPct, Opt::NoDeviceBattery, Opt::NoGear, Opt::NoStartPins, Opt::RecycleBin, Opt::PowerOrder, Opt::NoBarHibernate, Opt::NoPowerConfirm, Opt::CpuWidget, Opt::MemWidget, Opt::GpuWidget, Opt::VramWidget, Opt::NetWidget, Opt::CompactStats, Opt::NoStartSearch, Opt::StartRecent, Opt::HideStartPower);
-            crate::set_power_shown(true);
+            crate::reset_power_shown();
             refresh_buttons();
             second::invalidate();
             relook(true);
@@ -102,10 +102,10 @@ pub(super) unsafe fn reset_everything() {
     clock_format::reset();
     preferences::reset();
     i18n::style::reset_all();
-    crate::OPTS.iter().for_each(|o| crate::set_opt(o.0, 0));
+    crate::OPTS.iter().for_each(|o| crate::reset_opt(o.0));
     crate::paint::start_icon::clear();
     crate::barmon::set_chosen("");
-    crate::set_power_shown(true);
+    crate::reset_power_shown();
     crate::set_stick(false);
     crate::tiler::stop();
     _ = winrust_common::user_fs::remove_file(crate::barmenu::file()); // the menu's order and the lock go back to their own defaults too

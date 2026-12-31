@@ -520,3 +520,6 @@
 "rust_explorer.copy_as_path" = "パスとしてコピー"
 "rust_explorer.show_more_options" = "その他のオプションを表示"
 "rust_explorer.open_with" = "プログラムから開く…"
+"rust_explorer.sort_button" = "並べ替え"
+"rust_explorer.details_button" = "詳細"
+"rust_explorer.close_search" = "検索を閉じる (Esc)"

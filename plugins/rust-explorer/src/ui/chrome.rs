@@ -11,7 +11,8 @@ unsafe fn overflow(h: HWND, l: &Layout) -> i32 {
         (BACK, l.back, "\u{E72B}", back), (FWD, l.fwd, "\u{E72A}", fwd),
         (UP, l.up, "\u{E74A}", true), (RELOAD, l.reload, "\u{E72C}", true),
         (NEW, l.new, "\u{E710}", new), (SEARCH, l.search, "\u{E721}", true),
-        (VIEW, l.view, "\u{E8FD}", true), (SIDE, l.side, "\u{E946}", true),
+        (SORT, l.sort, "\u{E8CB}", win11::on()), (VIEW, l.view, "\u{E8FD}", true), (SIDE, l.side, "\u{E946}", true),
+        (SHARE, l.share, "\u{E72D}", win11::on() && win11::Can::now().take),
     ];
     let mut hidden = items.into_iter().filter(|(_, r, _, enabled)| *enabled && r.right <= r.left).peekable();
     let commands = !ST.with_borrow(|s| this_pc(&s.dir)) && l.cmds.len() < CMD_GLYPHS.len();
@@ -43,6 +44,14 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     match m {
         WM_PAINT => paint_chrome(h),
         WM_ERASEBKGND => return 1,
+        // the parts that are the window's frame belong to the main window
+        WM_NCHITTEST if win11::on() => {
+            let mut pt = POINT { x, y };
+            ScreenToClient(h, &mut pt);
+            let mut cr: RECT = std::mem::zeroed();
+            GetClientRect(h, &mut cr);
+            return if win11::caption_at(&layout_now(), cr.right, pt.x, pt.y, IsZoomed(GetParent(h)) != 0) { HTTRANSPARENT as isize } else { HTCLIENT as isize };
+        }
         WM_SIZE => { hide_tip(h); place_edit(h); InvalidateRect(h, ptr::null(), 0); } // the pill and the tabs re-flow: repaint it all
         WM_TIMER if wp == 4 => { InvalidateRect(h, ptr::null(), 0); }
         WM_TIMER if wp == TIP_TIMER => { KillTimer(h, TIP_TIMER); show_tip(h, HOT.get()); }
@@ -120,7 +129,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                     return 0;
                 }
                 if m == WM_LBUTTONDBLCLK && inside(&l.pill, x, y) {
-                    if searching() && !recent() { crate::edits::search_focus(); } else { crate::edits::address_focus(); }
+                    if searching() && !recent() && !win11::on() { crate::edits::search_focus(); } else { crate::edits::address_focus(); }
                     InvalidateRect(h, ptr::null(), 0);
                     return 0;
                 }
@@ -134,7 +143,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                     PRESS.set((CRUMB + i as i32, now()));
                     PostMessageW(GetParent(h), WM_UI, 21, i as isize); // a path part: go there
                 } else if inside(&l.pill, x, y) {
-                    if searching() && !recent() { crate::edits::search_focus(); } else { crate::edits::address_focus(); }
+                    if searching() && !recent() && !win11::on() { crate::edits::search_focus(); } else { crate::edits::address_focus(); }
                 } else {
                     crate::edits::close_if_inactive();
                 }
@@ -142,6 +151,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
                 return 0;
             }
             crate::edits::close_if_inactive();
+            if win11::on() && !win11::Can::now().key(k) { return 0; } // grey: nothing to do it to
             let left_click = matches!(m, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK);
             if k == TABS_PREV || k == TABS_NEXT {
                 if left_click {
@@ -169,6 +179,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             let shift = if from_overflow { GetKeyState(VK_SHIFT as i32) < 0 } else { wp & 0x0004 != 0 };
             let (act, idx) = match k {
                 k if (CMD..CMD_END).contains(&k) => (k as usize - CMD as usize + 10, shift as isize), NEW => (24, 0), BACK => (4, 0), FWD => (5, 0), UP => (6, 0), RELOAD => (7, 0), SEARCH => (9, 0), VIEW => (8, 0), MORE => (23, 0), SCOPE => (25, 0), SIDE => (26, 0), PLUS => (3, 0),
+                SHARE => (35, 0), SORT => (36, 0), CLEAR => (4, 0), // back from the results to the folder
                 k if (CLOSE..CRUMB).contains(&k) => (2, (k - CLOSE) as isize),
                 k if (TAB..CLOSE).contains(&k) => (if m == WM_MBUTTONDOWN { 2 } else { 1 }, (k - TAB) as isize), // middle click on a tab closes it
                 _ => return 0,

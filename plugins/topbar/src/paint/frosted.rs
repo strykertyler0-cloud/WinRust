@@ -21,11 +21,16 @@ pub(super) unsafe fn frosted_layer(dc: HDC, cr: RECT, flat: bool) {
         fill(dc, cr, pal().bg, 0);
     } else if !themed {
         for y in 0..h {
-            fill(dc, RECT { left: 0, top: y, right: cr.right, bottom: y + 1 }, glow_row(y, sc(18), lit, pal().bg, flat), 0);
+            fill(dc, RECT { left: 0, top: y, right: cr.right, bottom: y + 1 }, glow_row(y, sc(18), lit, pal().bg, flat || win11()), 0);
         }
     }
     winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
     if flat {
+        return;
+    }
+    if win11() { // an even surface with one fine line along its edge
+        let edge = if at_top() { h - 1 } else { 0 };
+        fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0);
         return;
     }
     // the Caelestia bar runs straight into the screen frame

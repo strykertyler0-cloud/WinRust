@@ -59,9 +59,20 @@ pub(crate) fn portable_crumbs(dir: &Path) -> Option<Vec<(String, PathBuf)>> {
     Some(out)
 }
 
+/// Looks the local drives' icons up once: the first such question loads the shell's icon cache, the next ones are quick.
+pub(crate) fn warm_drive_icons() {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    let mask = unsafe { GetLogicalDrives() };
+    for i in (0..26u8).filter(|i| mask & (1 << i) != 0) {
+        let root = w(&format!("{}:\\", (b'A' + i) as char));
+        if unsafe { GetDriveTypeW(root.as_ptr()) } == 3 { own_icon(&root); } // DRIVE_FIXED: the others may be slow to answer
+    }
+}
+
 pub(crate) fn drive_inventory() -> Vec<Drive> {
     use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
     let mut drives = Vec::new();
+    crate::startup::first_paint::icons_ready();
     unsafe {
         let mask = GetLogicalDrives();
         for i in 0..26u32 {

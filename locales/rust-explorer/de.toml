@@ -520,3 +520,6 @@
 "rust_explorer.of_files_2" = "{} von {} Dateien"
 "rust_explorer.parent_folders" = "Übergeordnete Ordner"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Kopie wird geprüft, bevor das Original entfernt wird"
+"rust_explorer.sort_button" = "Sortieren"
+"rust_explorer.details_button" = "Details"
+"rust_explorer.close_search" = "Suche schließen (Esc)"

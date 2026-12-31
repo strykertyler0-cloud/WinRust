@@ -168,3 +168,6 @@
 "rust_explorer.date_created" = "Datum vytvoření"
 "rust_explorer.length" = "Délka"
 "rust_explorer.parent_folders" = "Nadřazené složky"
+"rust_explorer.sort_button" = "Seřadit"
+"rust_explorer.details_button" = "Podrobnosti"
+"rust_explorer.close_search" = "Zavřít hledání (Esc)"

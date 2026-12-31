@@ -107,7 +107,7 @@ pub(super) fn reload() -> bool {
 
 /// Update the effective look on a Windows appearance notification: whether this program looks different now. No settings are written.
 pub fn refresh_windows_look() -> bool {
-    let shared = refresh_shared();
+    let shared = refresh_shared() || super::win11::refresh_default();
     super::own::refresh().unwrap_or(shared)
 }
 

@@ -25,7 +25,7 @@ pub(crate) unsafe fn paint_system_h(dc: HDC, l: &Layout, hot: i32, top: i32, bot
         fill(dc, grp, mix(mix(pal().bg, tray::hover::color(), tg), pal().accent, 0.5 * pg), sc(8));
     }
     if lw > 0 {
-        SelectObject(dc, f_bold);
+        SelectObject(dc, if win11() { f_txt } else { f_bold });
         paint_language(dc, cell(tb.left, lw), pal().text);
     }
     let themed = opt(Opt::SystemIcons) != 0;

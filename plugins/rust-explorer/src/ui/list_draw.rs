@@ -115,6 +115,7 @@ pub(crate) const USAGE_W: i32 = 110;
 
 /// The colour of a row or tile card: the selection (stronger while the list has the focus), a soft one under the pointer.
 pub(crate) fn card_bg(sel: bool, hot: bool, focus: bool) -> u32 {
+    if win11::on() { return win11::card_bg(sel, hot, focus); }
     match (sel, focus) {
         (true, true) => mix(listbg(), pal().accent, if hot { 0.26 } else { 0.20 }),
         (true, false) => mix(listbg(), pal().text, 0.10),
@@ -175,7 +176,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             clear_below_rows(list, dc, cr, n);
             // The Explorer list theme draws column lines in the body, but the rows painted above cover them. Draw the
             // dividers over the whole body so they pass over the rows too, aligned with the header separators.
-            let cw = get_metrics().1;
+            let cw = if win11::on() { [0; 5] } else { get_metrics().1 }; // Windows 11 has none
             let mut x = 0;
             for w in cw {
                 x += w;
@@ -248,12 +249,13 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             let pill = rc(sc(CARD_X), r.top + sc(spacing.card_top), right - sc(CARD_X), r.bottom - sc(spacing.card_bottom));
             let bg = card_bg(sel, hot, focus);
             let card = if bg != base { bg } else { row_bg };
+            let round = sc(if win11::on() { 8 } else { 10 });
             if clip == clipcue::COPY {
                 // a copied file waiting to be pasted: a thin accent outline round the row
-                fill(dc, pill, mix(base, pal().accent, 0.55), sc(10));
-                fill(dc, rc(pill.left + 1, pill.top + 1, pill.right - 1, pill.bottom - 1), card, sc(10) - 2);
-            } else if bg != base { fill(dc, pill, bg, sc(10)); }
-            if sel { fill(dc, rc(pill.left, pill.top + sc(8), pill.left + sc(3), pill.bottom - sc(8)), if focus { pal().accent } else { pal().dim }, sc(3)); }
+                fill(dc, pill, mix(base, pal().accent, 0.55), round);
+                fill(dc, rc(pill.left + 1, pill.top + 1, pill.right - 1, pill.bottom - 1), card, round - 2);
+            } else if bg != base { fill(dc, pill, bg, round); }
+            if sel && !win11::on() { fill(dc, rc(pill.left, pill.top + sc(8), pill.left + sc(3), pill.bottom - sc(8)), if focus { pal().accent } else { pal().dim }, sc(3)); }
             if checks::on() && !drives && (sel || hot) { checks::draw(dc, checks::row_box(r.left, pill), sel); }
             // columns from the header widths cached in CDDS_PREPAINT (left of the row = minus the horizontal scroll)
             let (_, cw, himl, iw, ih) = get_metrics();

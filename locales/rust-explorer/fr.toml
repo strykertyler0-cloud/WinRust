@@ -520,3 +520,6 @@
 "rust_explorer.type_3" = "Type"
 "rust_explorer.documents_2" = "Documents"
 "rust_explorer.date" = "Date"
+"rust_explorer.sort_button" = "Trier"
+"rust_explorer.details_button" = "Détails"
+"rust_explorer.close_search" = "Fermer la recherche (Échap)"

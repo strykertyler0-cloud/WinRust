@@ -24,8 +24,12 @@ mod strip;
 mod surface;
 mod vertical;
 mod win7;
+pub(crate) mod win11;
+pub(crate) use win11::win11;
 #[cfg(test)]
 mod paint_tests;
+#[cfg(test)]
+mod win11_tests;
 
 thread_local! {
     // the running-app mark's own colour per app, by exe path (lower case): "path\tRRGGBB" lines

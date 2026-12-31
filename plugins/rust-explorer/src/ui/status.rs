@@ -42,8 +42,8 @@ pub unsafe fn paint_status(h: HWND) {
         let mut hr: RECT = std::mem::zeroed();
         if !hdr.is_null() && IsWindowVisible(hdr) != 0 && GetClientRect(hdr, &mut hr) != 0 && hr.bottom > 0 {
             let hg = rc(nw, top, right, (top + hr.bottom).min(bottom));
-            fill(dc, hg, pal().bg, 0);
-            winrust_common::style::backdrop(dc, hg, sc(100) as f32 / 100.0);
+            fill(dc, hg, if win11::on() { listbg() } else { pal().bg }, 0);
+            if !win11::on() { winrust_common::style::backdrop(dc, hg, sc(100) as f32 / 100.0); }
         }
         // the drag box of a margin drag also covers the margin strip between the pane and the list
         if let Some(mr) = marquee_rect_for(list) {
@@ -55,11 +55,12 @@ pub unsafe fn paint_status(h: HWND) {
     }
 
     let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);
-    let bg = CreateSolidBrush(pal().bg);
-    FillRect(dc, &strip, bg);
-    DeleteObject(bg);
-    winrust_common::style::backdrop(dc, strip, sc(100) as f32 / 100.0);
-    fill(dc, rc(0, strip.top, cr.right, strip.top + 1), pal().line, 0); // hairline above the status line
+    let w11 = win11::on();
+    fill_rect_solid(dc, &strip, if w11 { listbg() } else { pal().bg });
+    if !w11 {
+        winrust_common::style::backdrop(dc, strip, sc(100) as f32 / 100.0);
+        fill(dc, rc(0, strip.top, cr.right, strip.top + 1), pal().line, 0); // hairline above the status line
+    }
     let snap = ST.with(|c| {
         c.try_borrow().ok().map(|s| {
             // selected count and the total size of the selected files
@@ -96,8 +97,10 @@ pub unsafe fn paint_status(h: HWND) {
         let f = font(12, 400, ui_face()) as HFONT;
         let of = SelectObject(dc, f);
         SetBkMode(dc, TRANSPARENT as i32);
-        text(dc, &left, rc(strip.left + sc(14), strip.top, strip.right / 2, strip.bottom), pal().dim, DT_LEFT);
-        if !drives {
+        // Windows 11 has the two view buttons there; the header tells the order
+        let end = if w11 { win11::paint_status_views(dc, cr.right, cr.bottom) - sc(8) } else { strip.right / 2 };
+        text(dc, &left, rc(strip.left + sc(14), strip.top, end, strip.bottom), pal().dim, DT_LEFT);
+        if !drives && !w11 {
             text(dc, &right, rc(strip.right / 2, strip.top, strip.right - sc(14), strip.bottom), pal().dim, DT_RIGHT);
         }
         SelectObject(dc, of);
@@ -108,6 +111,7 @@ pub unsafe fn paint_status(h: HWND) {
 }
 
 pub unsafe fn status_dirty(h: HWND) {
+    win11::commands_dirty(); // the selection may have changed
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(h, &mut cr);
     let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);

@@ -2,6 +2,7 @@
 
 use super::*;
 use super::HOT;
+use crate::paint::win11;
 use super::layout::*;
 
 pub(super) unsafe fn paint(hwnd: HWND) {
@@ -88,6 +89,7 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u
     let slots = slots_for(hwnd, cr.right, &list, side.width());
     let rad = bar_btn_rad();
     let extra = is_extra(hwnd);
+    let w11 = crate::style().is_win11();
     BTNS.with_borrow(|btns| {
         for (slot, &i) in list.iter().enumerate() {
             let Some(b) = btns.get(i) else { continue };
@@ -97,8 +99,10 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u
             let labeled = crate::bar_labels() && i > 0 && !away && !b.wins.is_empty() && bw > sc(60);
             let act = !away && b.wins.contains(&fg);
             let att = !act && flash_phase() && flashing_in(&b.wins);
-            hv(i as i32, hot == i as i32); // under the active or flashing colour too, or an old hover would fade out after it
-            if att {
+            let th = hv(i as i32, hot == i as i32); // under the active or flashing colour too, or an old hover would fade out after it
+            if w11 && !labeled && !att {
+                if act || th > 0.01 { win11::paint_plate(dc, r, th, f32::from(u8::from(act)), 0.0, if away { 1 } else { b.wins.len() }); }
+            } else if att {
                 fill(dc, r, mix(pal().bg, pal().accent, 0.4), rad);
             } else if act {
                 fill(dc, r, mix(pal().active, pal().accent, 0.12), rad);
@@ -132,6 +136,14 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u
                 app_mark(dc, RECT { left: x + (bw - pw) / 2, top: bot - bar_mark_gap(), right: x + (bw + pw) / 2, bottom: bot - sc(1) }, bw, &b.wins, col, act || att, false);
             } else {
                 let isz = bar_compact_icon().min(bw - sc(6));
+                if w11 {
+                    task_icon(dc, ic, x + (bw - isz) / 2, mid - isz / 2, isz, att, &b.wins);
+                    if !away && !b.wins.is_empty() {
+                        let pw = win11::mark_w(f32::from(u8::from(act)));
+                        app_mark(dc, RECT { left: x + (bw - pw) / 2, top: bot - bar_mark_gap(), right: x + (bw + pw) / 2, bottom: bot - sc(1) }, bw, &b.wins, win11::mark_color(act || att), act || att, false);
+                    }
+                    continue;
+                }
                 task_icon(dc, ic, x + (bw - isz) / 2, mid - isz / 2 - sc(2), isz, att, &b.wins);
                 if !away && !b.wins.is_empty() {
                     let pw = if act { sc(18) } else { sc(6) };
@@ -169,10 +181,14 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u
         let cb = RECT { left: cr.right - side.clock_w, top, right: cr.right - sc(6), bottom: bot };
         glow(dc, CLOCK, hot == CLOCK, cb, pal().bg, tray::hover::color(), sc(8));
         let (tm, dt) = clock_texts();
-        SelectObject(dc, f_bold);
-        text(dc, &tm, RECT { bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) }, ..cb }, pal().text, DT_CENTER);
-        SelectObject(dc, f_small);
-        text(dc, &dt, RECT { top: mid - sc(1), ..cb }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        if w11 {
+            win11::clock(dc, cb, (tm, dt), f_small, f_glyph);
+        } else {
+            SelectObject(dc, f_bold);
+            text(dc, &tm, RECT { bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) }, ..cb }, pal().text, DT_CENTER);
+            SelectObject(dc, f_small);
+            text(dc, &dt, RECT { top: mid - sc(1), ..cb }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        }
     }
 
     if side.widgets_w > 0 {

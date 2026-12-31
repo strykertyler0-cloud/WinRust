@@ -520,3 +520,6 @@
 "rust_explorer.icon_arrangement" = "ترتيب الأيقونات"
 "rust_explorer.undo" = "تراجع عن {}"
 "rust_explorer.redo" = "إعادة {}"
+"rust_explorer.sort_button" = "فرز"
+"rust_explorer.details_button" = "التفاصيل"
+"rust_explorer.close_search" = "إغلاق البحث (Esc)"

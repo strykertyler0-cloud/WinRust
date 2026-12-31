@@ -106,7 +106,7 @@ pub(crate) unsafe fn lead_icon(dc: HDC, glyph: &str, cell: RECT, hot: bool, f_gl
         return;
     }
     SelectObject(dc, navigation_font(cell, f_glyph));
-    text(dc, glyph, cell, if hot { icon_ink() } else { mix(pal().dim, icon_ink(), 0.5) }, DT_CENTER);
+    text(dc, glyph, cell, if hot || win11() { icon_ink() } else { mix(pal().dim, icon_ink(), 0.5) }, DT_CENTER);
     SelectObject(dc, f_glyph);
 }
 
@@ -153,7 +153,7 @@ pub(crate) unsafe fn paint_lead(dc: HDC, l: &Layout, hot: i32, f_glyph: HFONT, c
             continue;
         }
         let rc = cell(at, len);
-        glow(dc, k, hot == k, rc, pal().bg, pal().hover, sc(8));
+        glow(dc, k, hot == k, rc, pal().bg, if win11() { crate::paint::win11::plate(1.0, 0.0) } else { pal().hover }, sc(8));
         lead_icon(dc, glyph, rc, hot == k, f_glyph);
     }
 }

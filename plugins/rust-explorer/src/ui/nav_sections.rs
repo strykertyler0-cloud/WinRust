@@ -58,7 +58,8 @@ fn write_saved_fold(dir: &std::path::Path, s: Section, folded: bool) -> std::io:
 }
 
 /// Whether this window shows section `s` folded.
-pub fn section_folded(s: Section) -> bool { FOLDED.get() & bit(s) != 0 }
+/// The Windows 11 layout has no headings to unfold it by, so there everything is shown.
+pub fn section_folded(s: Section) -> bool { !win11::on() && FOLDED.get() & bit(s) != 0 }
 
 /// Folds or unfolds section `s`; the caller lays the pane out again (`nav_refresh`).
 pub fn set_section_folded(s: Section, folded: bool) {
@@ -76,7 +77,7 @@ fn head(sec: Section, title: &str) -> NavItem {
 fn drive_item(d: &Drive) -> NavItem {
     NavItem {
         title: d.title.clone(), path: PathBuf::from(&d.root), glyph: if d.icon == SIID_DRIVENET { "\u{E8CE}" } else { "\u{EDA2}" },
-        cap: d.cap, sec: None, depth: 0,
+        cap: d.cap, sec: None, depth: u8::from(win11::on() && d.icon != SIID_DRIVENET), // there below This PC
     }
 }
 
@@ -122,7 +123,7 @@ fn build_nav(h: HWND, devices: Vec<crate::sh::PortableDevice>) {
             let item = drive_item(d);
             let root = item.path.clone();
             v.push(item);
-            nav_tree::append_children(&root, 1, &mut v);
+            nav_tree::append_children(&root, 1 + u8::from(win11::on()), &mut v);
         }
     }
     if !devices.is_empty() {

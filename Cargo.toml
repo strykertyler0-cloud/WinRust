@@ -157,6 +157,7 @@ exclude = ["plugins/rust-search", "vendor/rust-glass"]
 [profile.release]
 opt-level = "s"
 lto = "thin"
+codegen-units = 1 # the taskbar gets 10 % smaller, the file manager 7 %; fat LTO on top saves another 1 % and builds longer
 panic = "abort"
 strip = true
 

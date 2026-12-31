@@ -28,7 +28,7 @@ pub(super) use group::{
 pub(super) use group::{bucket_of_day, BCTX, BucketCtx};
 pub(super) use icon_groups::{icon_group_label, sync_group_state};
 pub(crate) use icon_groups::has_visible_group_outside;
-pub(super) use load::{load, relist};
+pub(super) use load::{load, relist}; pub(crate) use load::announce;
 pub(super) use reader::{Answer, answered, go, go_tab, front, go_then, loading, on_worker, start, reload, reload_kept, reload_then, reopen};
 pub(super) use refresh::{in_use, refresh_if_changed};
 pub(super) use rows::{

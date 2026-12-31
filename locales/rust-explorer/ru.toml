@@ -520,3 +520,6 @@
 "rust_explorer.of_files_2" = "файлов: {} из {}"
 "rust_explorer.parent_folders" = "Предыдущие папки"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Проверка копии перед удалением оригинала"
+"rust_explorer.sort_button" = "Сортировать"
+"rust_explorer.details_button" = "Сведения"
+"rust_explorer.close_search" = "Закрыть поиск (Esc)"

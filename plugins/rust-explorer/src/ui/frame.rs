@@ -63,6 +63,7 @@ pub unsafe fn restyle(h: HWND) {
         1
     }
     NEW_W.set(0); // the New button is measured again with the new style's font
+    win11::forget_widths();
     let old_brush = BRUSH.replace(0);
     if old_brush != 0 { DeleteObject(old_brush as HGDIOBJ); }
     let (a, b) = FONTS.replace((0, 0)); // keep old fonts alive until the controls switch to their replacements
@@ -90,6 +91,12 @@ pub unsafe fn restyle(h: HWND) {
     // the window class was registered with the old background brush (shows while a pane resizes)
     let old = SetClassLongPtrW(h, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().bg) as isize);
     DeleteObject(old as HGDIOBJ);
+    // another style may have another layout: the title bar comes or goes, the rows above the list and the left pane move
+    win11::reframe(h);
+    nav_refresh();
+    let mut cr: RECT = std::mem::zeroed();
+    GetClientRect(h, &mut cr);
+    if !list.is_null() && cr.right > 0 { layout_children(cr.right, cr.bottom); }
     RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
 }
 

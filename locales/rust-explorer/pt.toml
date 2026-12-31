@@ -520,3 +520,6 @@
 "rust_explorer.icon_layout" = "Layout dos ícones"
 "rust_explorer.icon_layout_saved" = "Layout dos ícones salvo."
 "rust_explorer.no_matching_icons_on_this_desktop" = "Nenhum ícone correspondente nesta área de trabalho."
+"rust_explorer.sort_button" = "Classificar"
+"rust_explorer.details_button" = "Detalhes"
+"rust_explorer.close_search" = "Fechar pesquisa (Esc)"

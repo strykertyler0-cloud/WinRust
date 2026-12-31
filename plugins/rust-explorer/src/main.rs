@@ -147,6 +147,7 @@ fn main() {
     };
     let new_window = winrust_common::launch::args().skip(1).any(|arg| arg == "--new-window");
     if !bin && !new_window && !desktop && single_marker().exists() && startup::hand_over_start() { return; }
+    if !bin && !desktop { startup::first_paint::warm_up(); }
     sh::init();
     if !bin { pins::import_explorer_once(&pins::known_folders()); }
     unsafe {
@@ -202,6 +203,7 @@ fn main() {
             });
             // a folder opened from another app came up behind the window in front: Windows refused it the foreground (#272)
             if IsIconic(win) == 0 && GetForegroundWindow() != win { winrust_common::fg::force(win); }
+            startup::first_paint::finish(win);
             startup::drain_pending_select(win);
             jump_list::refresh(); win
         };

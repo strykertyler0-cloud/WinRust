@@ -520,3 +520,6 @@
 "rust_explorer.open_with" = "Birlikte aç…"
 "rust_explorer.cut" = "Kes"
 "rust_explorer.map_network_drive" = "Ağ sürücüsüne bağlan…"
+"rust_explorer.sort_button" = "Sırala"
+"rust_explorer.details_button" = "Ayrıntılar"
+"rust_explorer.close_search" = "Aramayı kapat (Esc)"

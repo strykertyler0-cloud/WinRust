@@ -103,6 +103,7 @@ pub(crate) unsafe fn row(dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u8) {
     let rad = bar_btn_rad();
     let win98 = style() == i18n::style::Style::Win98;
     let mark_gap = bar_mark_gap();
+    let w11 = win11();
 
     paint_lead(dc, &l, hot, f_glyph, cell);
 
@@ -133,7 +134,9 @@ pub(crate) unsafe fn row(dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u8) {
             let act = b.wins.contains(&fg);
             let att = !act && flash_phase() && flashing_in(&b.wins); // flashing: blinks until it is activated (#129)
             let (th, ta, tp) = (if lifted { 1.0 } else { hv(i as i32, hot == i as i32) }, hv(2000 + i as i32, act), press_t(i as i32));
-            if th > 0.01 || ta > 0.01 || tp > 0.0 {
+            if w11 && !labeled {
+                if th > 0.01 || ta > 0.01 { win11::paint_plate(dc, r, th, ta, tp, b.wins.len()); }
+            } else if th > 0.01 || ta > 0.01 || tp > 0.0 {
                 let base = if labeled { mix(pal().bg, pal().text, 0.05) } else { pal().bg };
                 fill(dc, r, mix(mix(mix(base, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), rad);
             } else if labeled || win98 || (win7_aero() && !b.wins.is_empty()) {
@@ -170,6 +173,14 @@ pub(crate) unsafe fn row(dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u8) {
                 // squeezes a little on click, lifts a pixel on hover; the size itself never changes
                 let want = bar_compact_icon();
                 let isz = (want.min(bw - sc(6)).min(bot - top - sc(4)) as f32 * (1.0 - 0.10 * tp)) as i32;
+                if w11 { // the icon stands still in the middle, the mark says the rest
+                    task_icon(dc, ic, x + (bw - isz) / 2, mid - isz / 2, isz, att, &b.wins);
+                    if !b.wins.is_empty() {
+                        let pw = win11::mark_w(ta);
+                        app_mark(dc, RECT { left: x + (bw - pw) / 2, top: bot - mark_gap, right: x + (bw + pw) / 2, bottom: bot - mark_gap + sc(3) }, bw, &b.wins, win11::mark_color(act || att), act || att, false);
+                    }
+                    continue;
+                }
                 task_icon(dc, ic, x + (bw - isz) / 2, mid - isz / 2 - sc(2) - (sc(1) as f32 * th) as i32, isz, att, &b.wins);
                 if !b.wins.is_empty() {
                     let min = b.wins.iter().all(|&w| IsIconic(w) != 0);
@@ -239,11 +250,16 @@ pub(crate) unsafe fn row(dc: HDC, cr: RECT, fonts: [HFONT; 4], alpha: u8) {
         let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
         glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, sc(8));
         let (tm, dt) = clock_texts();
-        SelectObject(dc, f_bold);
-        text(dc, &tm, RECT { left: cb.left, top: cb.top, right: cb.right, bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) } }, pal().text, DT_CENTER);
-        SelectObject(dc, f_small);
-        text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        if w11 {
+            win11::clock(dc, cb, (tm, dt), f_small, f_glyph);
+        } else {
+            SelectObject(dc, f_bold);
+            text(dc, &tm, RECT { left: cb.left, top: cb.top, right: cb.right, bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) } }, pal().text, DT_CENTER);
+            SelectObject(dc, f_small);
+            text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        }
     }
+    if w11 { win11::paint_corner(dc, RECT { left: l.showdesk_x, top, right: cr.right, bottom: bot }, hv(SHOWDESK, hot == SHOWDESK)); }
     // Windows 7: the show-desktop strip at the bar's right end — layout() reserves sc(showdesk_w()) right of the
     // clock, and hit() sends a click there to SHOWDESK (#87's sliver, now wide enough to aim at)
     if win7() && !vert() {

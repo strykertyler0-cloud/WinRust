@@ -40,6 +40,8 @@ mod nav_paint;
 mod nav_tree;
 pub(crate) mod nav_icons;
 pub(crate) mod fitted;
+pub(crate) mod win11;
+mod paint_tabs;
 #[cfg(test)]
 mod tests;
 
@@ -93,7 +95,7 @@ pub use winrust_common::style::{pal, ui_face};
 // a background the user picked is used as is: darkened, a white one turned grey (#355)
 pub(crate) fn own_bg() -> bool { winrust_common::style::custom_colors().is_some_and(|c| c[0] != u32::MAX) }
 pub fn listbg() -> u32 { if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
-pub fn pill() -> u32 { if own_bg() || winrust_common::style::style().light() { mix(pal().bg, pal().text, 0.06) } else { mix(pal().bg, 0, 0.35) } }
+pub fn pill() -> u32 { if win11::on() { win11::field() } else if own_bg() || winrust_common::style::style().light() { mix(pal().bg, pal().text, 0.06) } else { mix(pal().bg, 0, 0.35) } }
 pub fn off() -> u32 { mix(pal().dim, pal().bg, 0.45) }
 
 pub const CHROME_H: i32 = 88;
@@ -116,7 +118,10 @@ pub(crate) const NEW: i32 = 9; // the New button with its drop-down
 pub(crate) const SIDE: i32 = 16; // the details pane on / off
 pub(crate) const TABS_PREV: i32 = 17; // scroll overflowing tabs left
 pub(crate) const TABS_NEXT: i32 = 18; // scroll overflowing tabs right
+pub(crate) const SHARE: i32 = 19; // Windows 11 command bar: share the selection
 pub(crate) const SCOPE: i32 = 20; // search scope chip inside the address pill
+pub(crate) const SORT: i32 = 21; // Windows 11 command bar: the sort menu
+pub(crate) const CLEAR: i32 = 22; // the cross in the Windows 11 search box: back to the folder
 pub(crate) const CMD: i32 = 30; // + 0..7: cut, copy, paste, rename, delete (Windows 11 command buttons), PowerShell, PowerShell as administrator
 pub(crate) const CMD_GLYPHS: [&str; 7] = ["\u{E8C6}", "\u{E8C8}", "\u{E77F}", "\u{E8AC}", "\u{E74D}", "\u{E756}", "\u{E7EF}"];
 pub(crate) const CMD_END: i32 = CMD + CMD_GLYPHS.len() as i32;
@@ -215,6 +220,7 @@ pub fn set_dpi(dpi: u32) {
         if (SCALE.get() * 96.0).round() as u32 != dpi { DPI_GEN.set(DPI_GEN.get().wrapping_add(1)); } // only a real change bumps (#3837)
         SCALE.set(dpi as f32 / 96.0);
         NEW_W.set(0);
+        win11::forget_widths();
     }
 }
 

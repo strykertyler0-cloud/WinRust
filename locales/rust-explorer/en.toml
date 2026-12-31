@@ -520,3 +520,6 @@
 "rust_explorer.of_files_2" = "{} of {} files"
 "rust_explorer.parent_folders" = "Parent folders"
 "rust_explorer.verifying_the_copy_before_removing_the_o" = "Verifying the copy before removing the original"
+"rust_explorer.sort_button" = "Sort"
+"rust_explorer.details_button" = "Details"
+"rust_explorer.close_search" = "Close search (Esc)"

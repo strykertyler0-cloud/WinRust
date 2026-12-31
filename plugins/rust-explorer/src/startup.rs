@@ -4,6 +4,7 @@
 use super::*;
 
 pub(crate) mod start_dir;
+pub(crate) mod first_paint;
 mod select;
 pub(crate) use select::{drain_pending_select, on_select_msg, on_tab_select, select_row, shell_select};
 

@@ -59,6 +59,7 @@ fn source(path: &Path, home: &Path, onedrive: &[PathBuf]) -> Source {
         RECENT | FAVORITES | SAVENET => Source::Glyph,
         MAPDRIVE => Source::Shell(NETWORK.into()),
         THIS_PC => Source::Shell(PC.into()),
+        HOME if win11::on() => Source::Glyph, // a house; some shells answer with a plain folder
         HOME => Source::Shell(HOME.into()),
         _ if crate::sh::is_portable(&path.to_path_buf()) => Source::Glyph,
         t if t.starts_with(r"\\wsl.localhost\") || t.starts_with(r"\\wsl$\") => Source::Shell(LINUX.into()),
@@ -103,7 +104,7 @@ pub(crate) fn ask_again() {
 
 /// System image-list index of the icon of the row for `path`; -1 = its glyph (switched off, not read yet, or it has none).
 pub(crate) fn icon(path: &Path) -> i32 {
-    if !on() { return -1; }
+    if !on() && !win11::on() { return -1; } // Windows 11's pane always has them
     lookup_or_ask(path, 0)
 }
 

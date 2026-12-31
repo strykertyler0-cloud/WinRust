@@ -77,14 +77,19 @@ pub fn build_entries(paths: &[PathBuf]) -> Vec<ShareEntry> {
     out
 }
 
-pub unsafe fn append_submenu(parent_menu: HMENU, paths: &[PathBuf]) -> Vec<ShareEntry> {
+/// Adds the ways to share `paths` to `m`.
+pub unsafe fn append(m: HMENU, paths: &[PathBuf]) -> Vec<ShareEntry> {
     let entries = build_entries(paths);
-    if entries.is_empty() { return entries; }
-    let sub = unsafe { CreatePopupMenu() };
     for e in &entries {
-        if e.sep_before { unsafe { menu::sep(sub) }; }
-        unsafe { menu::item(sub, e.id as usize, e.glyph, &e.label, false) };
+        if e.sep_before { unsafe { menu::sep(m) }; }
+        unsafe { menu::item(m, e.id as usize, e.glyph, &e.label, false) };
     }
+    entries
+}
+
+pub unsafe fn append_submenu(parent_menu: HMENU, paths: &[PathBuf]) -> Vec<ShareEntry> {
+    let sub = unsafe { CreatePopupMenu() };
+    let entries = unsafe { append(sub, paths) };
     let lbl = tr!("rust_explorer.share");
     unsafe { menu::submenu(parent_menu, "\u{E72D}", lbl, sub) };
     entries

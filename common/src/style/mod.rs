@@ -24,8 +24,8 @@ mod screens;
 mod storage;
 mod themes;
 mod windows_looks;
-mod classic;
-pub use classic::finish;
+mod win11; mod classic;
+pub use classic::finish; pub use win11::{BAR_ON, bar_default, default_style};
 
 pub use aurora::{argb, argb_u8, aurora_pixels, colorref_to_rgb};
 pub use backdrop::{backdrop, set_blur, set_glass};
@@ -205,8 +205,7 @@ pub fn reload() {
 fn reload_manual_style() {
     crate::reload_lang(); // the same broadcast also announces a language switch
     // WINRUST_STYLE overrides the file for this process only (to look at a style without switching every window)
-    let name = std::env::var("WINRUST_STYLE").ok().or_else(|| read_file("style.txt"));
-    store(Style::parse(&name.unwrap_or_default()));
+    store(win11::picked_or_default(std::env::var("WINRUST_STYLE").ok().or_else(|| read_file("style.txt"))));
 }
 
 pub mod caelestia_ini;

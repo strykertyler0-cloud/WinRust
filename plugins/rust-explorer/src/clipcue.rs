@@ -68,6 +68,7 @@ pub unsafe fn leave(h: HWND) {
 
 /// Takes the files on the clipboard and repaints the list when the cue changed.
 pub unsafe fn refresh() {
+    if !desk() { crate::ui::win11::commands_dirty(); } // Paste comes to life
     let now = if windows_sys::Win32::System::DataExchange::IsClipboardFormatAvailable(15 /* CF_HDROP */) != 0 { sh::clip_get() } else { None };
     let (set, cut) = now.map_or((HashSet::new(), false), |(paths, cut)| (paths.iter().map(|p| key(p)).collect(), cut));
     let changed = CLIP.with_borrow_mut(|c| if *c != (set.clone(), cut) { *c = (set, cut); true } else { false });

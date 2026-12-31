@@ -2,6 +2,7 @@
 //! (split out of main.rs; shares its items through `super::*`).
 
 use super::*;
+use crate::paint::win11;
 
 mod bar_style;
 pub(crate) use bar_style::*;
@@ -39,23 +40,38 @@ fn resolve_island_rest(rest: Option<u32>, slim: Option<u32>, keep_open: Option<u
 }
 
 pub(super) fn opt_vals() -> &'static [std::sync::atomic::AtomicU32; OPTS.len()] {
-    OPT_VALS.get_or_init(|| {
-        let raw = OPTS.map(|(_, f)| read_opt_file(f));
-        let mut vals = raw.map(|v| v.unwrap_or(0));
-        // A missing setting uses the translucent Windows-style preview; retain explicit choices.
-        vals[Opt::PreviewGlass as usize] = preview_glass_setting(raw[Opt::PreviewGlass as usize]);
-        vals[Opt::IslandRest as usize] = resolve_island_rest(
-            raw[Opt::IslandRest as usize],
-            raw[Opt::IslandSlim as usize],
-            raw[Opt::IslandKeepOpen as usize],
-        );
-        vals[Opt::Attention as usize] = attention::Mode::from_opt(vals[Opt::Attention as usize]) as u32;
-        vals.map(Into::into)
-    })
+    OPT_VALS.get_or_init(|| read_opt_files().map(Into::into))
+}
+
+/// Every setting as its file has it now, at start and when WinRust Settings changed one.
+pub(super) fn read_opt_files() -> [u32; OPTS.len()] {
+    let raw = OPTS.map(|(_, f)| read_opt_file(f));
+    let mut vals = std::array::from_fn(|i| raw[i].unwrap_or(if win11::follows_style(OPTS[i].0) { win11::UNSET } else { 0 }));
+    // A missing setting uses the translucent Windows-style preview; retain explicit choices.
+    vals[Opt::PreviewGlass as usize] = preview_glass_setting(raw[Opt::PreviewGlass as usize]);
+    vals[Opt::IslandRest as usize] = resolve_island_rest(
+        raw[Opt::IslandRest as usize],
+        raw[Opt::IslandSlim as usize],
+        raw[Opt::IslandKeepOpen as usize],
+    );
+    vals[Opt::Attention as usize] = attention::Mode::from_opt(vals[Opt::Attention as usize]) as u32;
+    vals
 }
 
 pub(crate) fn opt(o: Opt) -> u32 {
-    opt_vals()[o as usize].load(Relaxed)
+    match opt_vals()[o as usize].load(Relaxed) {
+        win11::UNSET if win11::follows_style(o) => win11::unset_value(),
+        v => v, // for a mask of hidden buttons all bits set is a choice like any other
+    }
+}
+
+/// Back to the default: for a setting that follows the style, no choice at all.
+pub(crate) fn reset_opt(o: Opt) {
+    set_opt(o, 0);
+    if win11::follows_style(o) {
+        opt_vals()[o as usize].store(win11::UNSET, Relaxed);
+        let _ = winrust_common::user_fs::remove_file(appdata_file(OPTS[o as usize].1));
+    }
 }
 
 /// Windows-style Start's Recent layout. The original toggle saved 1.
@@ -195,7 +211,7 @@ pub(crate) fn set_opt(o: Opt, v: u32) {
         if !bar.is_null() { unsafe { PostMessageW(bar, DIM_CHANGED, 0, 0); } }
     }
     let f = appdata_file(OPTS[o as usize].1);
-    let _ = if v == 0 && !matches!(o, Opt::PreviewGlass) { winrust_common::user_fs::remove_file(f) } else { winrust_common::user_fs::write(f, v.to_string()) };
+    let _ = if v == 0 && !matches!(o, Opt::PreviewGlass) && !win11::follows_style(o) { winrust_common::user_fs::remove_file(f) } else { winrust_common::user_fs::write(f, v.to_string()) };
     sync_glass_opt(o, v);
     if matches!(o, Opt::NoDeviceBattery) { devbat::on_opt_change(v != 0); }
     if matches!(o, Opt::StartProgram) { start_program::forget(); }

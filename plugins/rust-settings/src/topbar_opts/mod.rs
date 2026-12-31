@@ -99,11 +99,11 @@ fn read_opt_in(dir: &std::path::Path, name: &str) -> Option<u32> {
 
 fn write_opt_in(dir: &std::path::Path, name: &str, v: u32) {
     let f = dir.join(name);
-    let _ = if v == 0 { std::fs::remove_file(f) } else { std::fs::write(f, v.to_string()) };
+    let _ = if v == 0 && !winrust_common::style::BAR_ON.contains(&name) { std::fs::remove_file(f) } else { std::fs::write(f, v.to_string()) };
 }
 
 pub(super) fn read_opt(name: &str) -> u32 {
-    appdata_dir().and_then(|d| read_opt_in(&d, name)).unwrap_or(0)
+    appdata_dir().and_then(|d| read_opt_in(&d, name)).unwrap_or_else(|| winrust_common::style::bar_default(name))
 }
 
 pub(super) fn write_opt(name: &str, v: u32, hint: usize) {
@@ -335,6 +335,17 @@ mod tests {
         assert_eq!(read_opt_in(&dir, "topbar-island.txt"), Some(1));
         write_opt_in(&dir, "topbar-island.txt", 0);
         assert_eq!(read_opt_in(&dir, "topbar-island.txt"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_setting_that_follows_the_style_keeps_its_zero() {
+        let dir = std::env::temp_dir().join(format!("wr_opt_style_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in winrust_common::style::BAR_ON {
+            write_opt_in(&dir, file, 0);
+            assert_eq!(read_opt_in(&dir, file), Some(0), "{file}: removing it would switch it back on");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

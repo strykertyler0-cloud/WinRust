@@ -50,6 +50,12 @@ fn notify_shell_if_needed(network_refresh: bool, dir: &Path, notify: impl FnOnce
     }
 }
 
+/// The window came up with its folder: tells the shell, unless the rows are still being read (they do it when they arrive).
+pub(crate) fn announce(h: HWND) {
+    let dir = cur_dir();
+    if !super::reader::loading() { notify_shell_if_needed(false, &dir, || shellwin::navigated(h as isize, &dir)); }
+}
+
 type Ready = (Option<std::time::SystemTime>, (usize, bool), Vec<Row>);
 
 fn load_with(h: HWND, dir: PathBuf, ready: Option<Ready>) {
@@ -215,7 +221,8 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
     drop(_frozen); // re-enable redraw before registering with Shell or scrolling to a selected item
     // Publish to IShellWindows only AFTER the list items are populated so `SHOpenFolderAndSelectItems`
     // (`SelectItem`) never races an empty list view.
-    notify_shell_if_needed(network_refresh, &dir, || shellwin::navigated(h as isize, &dir));
+    // A window that is not up yet does this in `announce`: it takes longer than reading most folders.
+    if unsafe { IsWindowVisible(h) } != 0 { notify_shell_if_needed(network_refresh, &dir, || shellwin::navigated(h as isize, &dir)); }
     unsafe { InvalidateRect(list, ptr::null(), 0) }; // one full repaint: no row of the folder or tab we left stays on screen
     if let Some(child) = (!desk()).then(|| came_from(&from, &dir)).flatten() {
         select_row(&child);

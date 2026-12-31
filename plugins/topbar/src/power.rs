@@ -9,18 +9,25 @@ mod dialog;
 mod close;
 mod paint;
 
-pub(crate) use actions::{power_keys, power_name, hibernate_glyph, power_shown, set_power_shown, power_confirm, power_question, power_verb, power_cancel, ask_power, power_click, restart_menu, bar_restart_menu, power_hide_menu, sleep_menu, start_power, start_power_shown, visible_start_power, toggle_power_bit, has_other_accounts, switch_user};
+pub(crate) use actions::{power_keys, power_name, hibernate_glyph, power_shown, set_power_shown, reset_power_shown, forget_power_choice, power_confirm, power_question, power_verb, power_cancel, ask_power, power_click, restart_menu, bar_restart_menu, power_hide_menu, sleep_menu, start_power, start_power_shown, visible_start_power, toggle_power_bit, has_other_accounts, switch_user};
 pub(crate) use close::{close_bar};
 pub(crate) use dialog::{Button, ask_choice, confirm};
 pub(crate) use paint::{paint_power, tools_keys, lead_icon, lead_keys, paint_lead, search_field, search_slots, SEARCH_GLYPH};
 #[cfg(test)]
-use actions::{pill_keys};
+use actions::{Choice, choice_of, pill_keys, shown_of};
 #[cfg(test)]
 use close::{CloseEnv, CloseOutcome, SavedProc, close_bar_with};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_power_buttons_follow_the_style_until_someone_chooses() {
+        assert_eq!([None, Some("1"), Some(""), Some("0\r\n")].map(choice_of), [Choice::None, Choice::Hidden, Choice::Hidden, Choice::Shown]);
+        assert!(shown_of(Choice::None, false) && !shown_of(Choice::None, true), "Windows 11 has them in Start");
+        for win11 in [false, true] { assert!(shown_of(Choice::Shown, win11) && !shown_of(Choice::Hidden, win11)); }
+    }
 
     #[test]
     fn taskbar_icon_sizes_reach_every_button_and_tray() {
@@ -40,6 +47,8 @@ mod tests {
         }
         let set = |k: Opt, v| opt_vals()[k as usize].store(v, Relaxed);
         set(Opt::RecycleBin, 1);
+        set(Opt::NoGear, 0); // on a Windows 11 PC the default style has neither the gear nor the power buttons on the bar
+        set_power_shown(true);
         set(Opt::AppIconPx, 24); // the "Use Icons" size below starts from it; Auto would take this PC's bar size
         set(Opt::NavigationIconPx, 24);
         set(Opt::TrayIconPx, 22);

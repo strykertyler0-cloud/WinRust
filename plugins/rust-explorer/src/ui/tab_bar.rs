@@ -13,6 +13,14 @@ pub(crate) struct TabMetrics {
 
 impl TabMetrics {
     pub(crate) fn current() -> Self {
+        if win11::on() {
+            // wider tabs, close together, that reach the row below; '+' is as large as Windows'
+            return Self {
+                top: sc(8), bottom: sc(win11::STRIP_H), pad: sc(8), gap: sc(2), min_w: sc(48), max_w: sc(240),
+                close_w_min: sc(72), close_fit: sc(32), close_l: sc(32), close_r: sc(8), close_half_h: sc(12),
+                plus_w: sc(32), nav_w: sc(24), btn_inset_y: sc(2), reserve_w: sc(40),
+            };
+        }
         Self {
             top: sc(8), bottom: sc(36), pad: sc(12), gap: sc(4), min_w: sc(44), max_w: sc(220),
             close_w_min: sc(72), close_fit: sc(32), close_l: sc(26), close_r: sc(6), close_half_h: sc(10),
@@ -176,15 +184,15 @@ impl TabScrollState {
 thread_local! { static TAB_SCROLL: RefCell<TabScrollState> = const { RefCell::new(TabScrollState::new()) }; }
 
 pub(crate) fn layout_tabs(cw: i32, n: usize, active: usize) -> TabStrip {
-    TAB_SCROLL.with_borrow_mut(|s| s.resolve(cw, n, active, sc(96), TabMetrics::current()))
+    TAB_SCROLL.with_borrow_mut(|s| s.resolve(win11::strip_width(cw), n, active, sc(96), TabMetrics::current()))
 }
 
 pub(crate) fn scroll_tabs(delta: i32, cw: i32, n: usize, active: usize) -> bool {
-    TAB_SCROLL.with_borrow_mut(|s| s.scroll(delta, cw, n, active, sc(96), TabMetrics::current()))
+    TAB_SCROLL.with_borrow_mut(|s| s.scroll(delta, win11::strip_width(cw), n, active, sc(96), TabMetrics::current()))
 }
 
 pub(crate) fn wheel_tabs(delta: i32, horizontal: bool, cw: i32, n: usize, active: usize) -> bool {
-    TAB_SCROLL.with_borrow_mut(|s| s.wheel(delta, horizontal, cw, n, active, sc(96), TabMetrics::current()))
+    TAB_SCROLL.with_borrow_mut(|s| s.wheel(delta, horizontal, win11::strip_width(cw), n, active, sc(96), TabMetrics::current()))
 }
 
 /// Ensures the active tab is scrolled into view on the next paint.

@@ -18,10 +18,10 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
     let dc = FRAME.with(|f| f.get(wdc, cr.right, cr.bottom));
     if dc.is_null() { EndPaint(hwnd, &ps); return; }
     BUSY.set(false);
-    let bg = CreateSolidBrush(pal().bg);
-    FillRect(dc, &cr, bg);
-    DeleteObject(bg);
-    winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
+    let w11 = win11::on();
+    let ground = if w11 { listbg() } else { pal().bg };
+    fill_rect_solid(dc, &cr, ground);
+    if !w11 { winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0); }
     SetBkMode(dc, TRANSPARENT as i32);
     let label = |px, weight| kept_font(text_size::dip(px), weight, ui_face()) as HFONT;
     let (f_txt, f_head, f_small) = (label(13, 400), label(12, 600), label(11, 400));
@@ -42,17 +42,24 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
     NAV.with_borrow(|n| {
         let here = n.iter().enumerate().filter(|(_, it)| !it.path.as_os_str().is_empty() && is_inside(&cur, &it.path.to_string_lossy().to_lowercase())).max_by_key(|(_, it)| (it.path.as_os_str().len(), it.glyph != FAVORITE_GLYPH)).map(|(i, _)| i);
         for (i, it, y) in pane_rows(n, cr.bottom, NAVSCROLL.get()) {
-            if this_pc(&it.path) { fill(dc, rc(sc(12), y, cr.right - sc(12), y + 1), pal().line, 0); }
+            let (above, below) = win11::nav_gaps(it);
+            if this_pc(&it.path) { fill(dc, rc(sc(12), y + sc(above) / 2, cr.right - sc(12), y + sc(above) / 2 + 1), pal().line, 0); }
             if it.path.as_os_str().is_empty() {
-                paint_heading(dc, it, i, y, right, hot, pin_hot, f_head, f_glyph);
+                if !w11 { paint_heading(dc, it, i, y, right, hot, pin_hot, f_head, f_glyph); }
                 continue;
             }
-            let hgt = nav_h(it);
+            let hgt = nav_h(it) - sc(above + below);
+            if below > 0 {
+                let line = y + hgt + sc(below) / 2; // below Home: lit while a folder is dragged there to be pinned
+                fill(dc, rc(sc(12), line, cr.right - sc(12), line + if pin_hot { sc(2) } else { 1 }), if pin_hot { pal().accent } else { pal().line }, 0);
+            }
+            let y = y + sc(above);
             let r = rc(sc(8), y, right, y + hgt);
             let (th, ta) = (hv(5000 + i as i32, hot == i as i32), hv(6000 + i as i32, here == Some(i)));
             let p = press_t(5000 + i as i32);
-            if th.max(ta) > 0.01 || p > 0.0 { fill(dc, r, mix(mix(mix(pal().bg, pal().hover, th), pal().active, ta), pal().accent, 0.3 * p), sc(10)); }
-            if ta > 0.01 { fill(dc, rc(r.left, y + sc(10), r.left + sc(3), y + hgt - sc(10)), mix(pal().active, pal().accent, ta), sc(3)); }
+            let (lit, open) = if w11 { (win11::over(ground), win11::card_bg(true, false, false)) } else { (pal().hover, pal().active) };
+            if th.max(ta) > 0.01 || p > 0.0 { fill(dc, r, mix(mix(mix(ground, lit, th), open, ta), pal().accent, if w11 { 0.12 } else { 0.3 } * p), sc(if w11 { 8 } else { 10 })); }
+            if ta > 0.01 && !w11 { fill(dc, rc(r.left, y + sc(10), r.left + sc(3), y + hgt - sc(10)), mix(pal().active, pal().accent, ta), sc(3)); }
             let label = labels::color(&it.path);
             let is_fav = it.glyph == FAVORITE_GLYPH;
             let expandable = nav_tree::row_expandable(it);
@@ -89,8 +96,8 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
                 end -= sc(18);
             }
             if let Some(c) = label.filter(|_| !is_fav) { spot(dc, end - sc(8), (line.top + line.bottom) / 2, c); end -= sc(18); }
-            text(dc, &it.title, rc(line.left + sc(48), line.top, end, line.bottom), mix(pal().dim, pal().text, ta.max(th)), DT_LEFT);
-            if let Some(drive) = it.cap {
+            text(dc, &it.title, rc(line.left + sc(if w11 { 42 } else { 48 }), line.top, end, line.bottom), mix(pal().dim, pal().text, if w11 { 1.0 } else { ta.max(th) }), DT_LEFT);
+            if let Some(drive) = it.cap.filter(|_| !w11) {
                 let bar = rc(line.left + sc(48), y + sc(spacing.nav_bar), r.right - sc(14), y + sc(spacing.nav_bar + 4));
                 usage_bar(dc, bar, pal().bg, drive);
                 SelectObject(dc, f_small);

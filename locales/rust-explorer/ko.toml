@@ -329,3 +329,6 @@
 "rust_explorer.date_created" = "만든 날짜"
 "rust_explorer.length" = "길이"
 "rust_explorer.parent_folders" = "상위 폴더"
+"rust_explorer.sort_button" = "정렬"
+"rust_explorer.details_button" = "세부 정보"
+"rust_explorer.close_search" = "검색 닫기 (Esc)"

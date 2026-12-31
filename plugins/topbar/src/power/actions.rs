@@ -62,12 +62,49 @@ pub(crate) fn hibernate_glyph() -> &'static str {
     "\u{E823}"
 }
 
-pub(crate) fn power_shown() -> bool {
-    !power_off_marker().exists()
+/// The user's choice, read once: this is asked several times for every frame. 0 not read yet, else `Choice` + 1.
+static CHOICE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[repr(u32)]
+pub(super) enum Choice { None, Hidden, Shown }
+
+/// `marker` is the file's text: "0" keeps the buttons in a style that has none by default, anything else hides them.
+pub(super) fn choice_of(marker: Option<&str>) -> Choice {
+    match marker.map(str::trim) { None => Choice::None, Some("0") => Choice::Shown, Some(_) => Choice::Hidden }
 }
 
+/// Windows 11 has these buttons in Start only.
+pub(super) fn shown_of(choice: Choice, win11: bool) -> bool {
+    match choice { Choice::None => !win11, c => c == Choice::Shown }
+}
+
+pub(crate) fn power_shown() -> bool {
+    let choice = match CHOICE.load(Relaxed) {
+        0 => {
+            let file = power_off_marker();
+            let c = choice_of(std::fs::read(&file).ok().map(|b| String::from_utf8_lossy(&b).into_owned()).as_deref());
+            CHOICE.store(c as u32 + 1, Relaxed);
+            c
+        }
+        1 => Choice::None,
+        2 => Choice::Hidden,
+        _ => Choice::Shown,
+    };
+    shown_of(choice, style().is_win11())
+}
+
+/// The file may have changed.
+pub(crate) fn forget_power_choice() { CHOICE.store(0, Relaxed); }
+
 pub(crate) fn set_power_shown(on: bool) {
-    let _ = if on { winrust_common::user_fs::remove_file(power_off_marker()) } else { winrust_common::user_fs::write(power_off_marker(), "1") };
+    let _ = winrust_common::user_fs::write(power_off_marker(), if on { "0" } else { "1" });
+    CHOICE.store(if on { Choice::Shown } else { Choice::Hidden } as u32 + 1, Relaxed);
+}
+
+pub(crate) fn reset_power_shown() {
+    let _ = winrust_common::user_fs::remove_file(power_off_marker());
+    forget_power_choice();
 }
 
 /// Start's power buttons, left to right: lock, switch user (with other accounts on the PC), sign out, sleep, hibernate (where

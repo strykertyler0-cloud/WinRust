@@ -520,3 +520,6 @@
 "rust_explorer.sort_icons_by_size_2" = "Сортувати значки за розміром"
 "rust_explorer.sort_by_2" = "Сортувати за"
 "rust_explorer.dissolve_fence" = "Розпустити паркан"
+"rust_explorer.sort_button" = "Сортувати"
+"rust_explorer.details_button" = "Відомості"
+"rust_explorer.close_search" = "Закрити пошук (Esc)"
