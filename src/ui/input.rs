@@ -97,8 +97,8 @@ fn toggle_component(i: usize) {
     let on = if PLUGINS[i].name == "wintools" { wt_toggle_bundle() } else { !SELECTED[i].fetch_xor(true, Relaxed) };
     if on
         && let Some(other) = exclusive_with(PLUGINS[i].name).and_then(|n| PLUGINS.iter().position(|p| p.name == n))
-            && SELECTED[other].swap(false, Relaxed) && DRAGGED.get().is_some_and(|(_, dragged, _)| dragged == other) {
-                DRAGGED.set(None);
+            && SELECTED[other].swap(false, Relaxed) {
+                DRAGGED.set(forget(DRAGGED.get(), other));
             }
     let link = linked(PLUGINS[i].name, on).and_then(|(other, v)| Some((PLUGINS.iter().position(|p| p.name == other)?, v)));
     let (set, memory) = drag(DRAGGED.get(), i, link, |o| SELECTED[o].load(Relaxed));

@@ -73,7 +73,12 @@ pub(crate) fn tm_uninstall() -> Result<(), String> {
     let exe = tm_dir().join("rtaskmgr-win32.exe");
     if exe.is_file() {
         let _ = run("taskkill", &["/f", "/im", "rtaskmgr-win32.exe"]);
-        out(&exe.display().to_string(), &["--undo-speed"])?;
+        let undo = || out(&exe.display().to_string(), &["--undo-speed"]);
+        if let Err(first) = undo() {
+            // a copy that cannot start would block its own removal for ever: this installer's copy takes its place and tries once more
+            with_payload(&["Task manager.exe"], |d| put(&d.join("Task manager.exe"), &exe)).map_err(|e| format!("{first} ({e})"))?;
+            undo()?;
+        }
     }
     // registry before removing files, shortcut, or task: if IFEO delete/restore is denied, rtaskmgr stays intact and retryable.
     // Only our value: the key may hold other IFEO settings (e.g. mitigation policies) that are not ours to remove. The replacement found at install comes back.

@@ -70,6 +70,12 @@ pub(crate) fn drag(memory: Dragged, i: usize, link: Option<(usize, bool)>, ticke
     }
 }
 
+/// `gone` was switched off because its rival was switched on: neither what it dragged along nor what dragged it is put back
+/// later. Else the Explorer replacement, picked again after the file manager, came on and took the taskbar it needs away.
+pub(crate) fn forget(memory: Dragged, gone: usize) -> Dragged {
+    memory.filter(|&(by, other, _)| by != gone && other != gone)
+}
+
 /// Which installed plugins `update all` refreshes: non-cleanup components only (debloat/purge would re-apply).
 pub(crate) fn updatable_all(plugins: impl IntoIterator<Item = (usize, bool, bool, bool)>) -> Vec<usize> {
     plugins.into_iter().filter(|&(_, has_actions, updatable, installed)| has_actions && updatable && installed).map(|(i, ..)| i).collect()
@@ -124,6 +130,34 @@ mod tests {
         let (rm, add) = plan(&[0, 1, 2, 3, 4], |i| inst[i], |i| want[i]);
         assert_eq!(rm, vec![4, 1]); // backwards
         assert_eq!(add, vec![2]);
+    }
+
+    #[test]
+    fn explorer_picked_again_after_the_file_manager_keeps_the_taskbar() {
+        const NAMES: [&str; 3] = ["topbar", RUST_EXPLORER, "rust-explorer-app"];
+        let at = |name: &str| NAMES.iter().position(|&n| n == name).unwrap();
+        // the same steps as a click in the window
+        let click = |on: &mut [bool; 3], memory: &mut Dragged, i: usize| {
+            on[i] = !on[i];
+            if on[i] && let Some(other) = exclusive_with(NAMES[i]).map(at) && std::mem::replace(&mut on[other], false) {
+                *memory = forget(*memory, other);
+            }
+            let link = linked(NAMES[i], on[i]).map(|(o, v)| (at(o), v));
+            let (set, next) = drag(*memory, i, link, |o| on[o]);
+            if let Some((o, v)) = set { on[o] = v; }
+            *memory = next;
+        };
+        let (mut on, mut memory) = ([false; 3], None);
+        for i in [1, 2, 1] { click(&mut on, &mut memory, i); }
+        assert_eq!(on, [true, true, false]);
+        // whatever is clicked, the Explorer replacement never stands without the taskbar
+        for path in 0..3usize.pow(7) {
+            let (mut on, mut memory) = ([false; 3], None);
+            for k in 0..7 {
+                click(&mut on, &mut memory, path / 3usize.pow(k) % 3);
+                assert!(!on[1] || on[0], "path {path}, step {k}: {on:?}");
+            }
+        }
     }
 
     #[test]
