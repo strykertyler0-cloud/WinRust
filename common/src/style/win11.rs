@@ -35,9 +35,11 @@ pub(super) fn refresh_default() -> bool {
     true
 }
 
-/// The taskbar's settings that are on in this family until someone chooses, by file: there is no gear and no power
-/// button on the bar, Start comes before Search, and there is neither a line before the tray nor a battery percentage.
-pub const BAR_ON: [&str; 5] = ["topbar-no-gear.txt", "topbar-no-power.txt", "topbar-start-first.txt", "topbar-no-tray-line.txt", "topbar-no-battery-pct.txt"];
+/// The taskbar's settings that are on in this family until someone chooses, by file: there is no Search, Task View,
+/// input-language, gear or power button on the bar, Start comes before Search once that is shown, and there is neither a
+/// line before the tray nor a battery percentage.
+pub const BAR_ON: [&str; 8] = ["topbar-no-search.txt", "topbar-no-taskview.txt", "topbar-no-lang.txt", "topbar-no-gear.txt",
+    "topbar-no-power.txt", "topbar-start-first.txt", "topbar-no-tray-line.txt", "topbar-no-battery-pct.txt"];
 
 /// What a missing settings file of the taskbar means in the current style. For a file of `BAR_ON` "0" is a choice as well
 /// and must be written, not removed.

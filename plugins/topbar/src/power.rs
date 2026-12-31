@@ -47,7 +47,8 @@ mod tests {
         }
         let set = |k: Opt, v| opt_vals()[k as usize].store(v, Relaxed);
         set(Opt::RecycleBin, 1);
-        set(Opt::NoGear, 0); // on a Windows 11 PC the default style has neither the gear nor the power buttons on the bar
+        // this style's bar has none of these buttons until they are chosen
+        for o in [Opt::NoGear, Opt::NoSearch, Opt::NoTaskView] { set(o, 0); }
         set_power_shown(true);
         set(Opt::AppIconPx, 24); // the "Use Icons" size below starts from it; Auto would take this PC's bar size
         set(Opt::NavigationIconPx, 24);

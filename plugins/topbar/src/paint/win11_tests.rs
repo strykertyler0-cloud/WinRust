@@ -39,10 +39,11 @@ fn the_bar_is_laid_out_and_painted_as_in_windows_11() {
 
         let (w, h) = (1920, 48);
         let l = layout(w);
-        // Start, Search and Task View, then the apps: one centred group of 44 px steps
-        assert_eq!((l.lead, l.bw + l.gap), (2, 44));
+        // Start, then the apps: one centred group of 44 px steps, without Search, Task View or the input language
+        assert_eq!((l.lead, l.bw + l.gap), (0, 44));
         assert_eq!(l.start_x, l.x0);
-        assert_eq!(l.lead_pos(SEARCH), Some(l.x0 + 44));
+        assert_eq!((l.lead_pos(SEARCH), l.lead_pos(TASKVIEW)), (None, None));
+        assert!(opt(Opt::NoLang) != 0);
         let (left, right) = (l.x0, l.btn_pos(4) + l.bw);
         assert!((left - (w - right)).abs() <= 1, "centred: {left}..{right}");
         // no gear and no power buttons; the clock reaches the show-desktop corner
@@ -53,11 +54,16 @@ fn the_bar_is_laid_out_and_painted_as_in_windows_11() {
         set_opt(Opt::NoGear, 0);
         assert!(gear_on_bar() && !power_keys().is_empty());
         assert_eq!(options::read_opt_files()[Opt::NoGear as usize], 0, "kept in the file");
+        for o in [Opt::NoSearch, Opt::NoTaskView] { set_opt(o, 0); }
+        let shown = layout(w);
+        assert_eq!((shown.lead, shown.start_x, shown.lead_pos(SEARCH)), (2, shown.x0, Some(shown.x0 + 44)), "Start stays first");
+        for o in [Opt::NoSearch, Opt::NoTaskView] { reset_opt(o); }
         reset_power_shown();
         reset_opt(Opt::NoGear);
         assert!(!gear_on_bar() && power_keys().is_empty());
         // the other styles are as they were
         set_own_style(OwnStyle::Fixed(Style::Normal));
+        assert!([Opt::NoSearch, Opt::NoTaskView, Opt::NoLang].iter().all(|&o| opt(o) == 0));
         assert!(gear_on_bar() && opt(Opt::NoTrayLine) == 0 && opt(Opt::StartFirst) == 0 && !power_keys().is_empty());
 
         let scr = GetDC(null_mut());

@@ -130,6 +130,7 @@ pub(crate) fn sync_glass_opt(o: Opt, v: u32) {
         _ => false,
     };
     if !active { return; }
+    let v = if v == paint::win11::UNSET { paint::win11::unset_value() } else { v }; // its file was removed
     let mut cfg = i18n::style::shared_cfg();
     if apply_glass_opt(&mut cfg, o, v, opt(Opt::SearchPill) != 0, opt(Opt::NoSearch) != 0) {
         let _ = i18n::style::save_glass(&cfg);

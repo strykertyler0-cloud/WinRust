@@ -5,9 +5,12 @@ use super::*;
 /// The horizontal bar of the two Windows 11 styles. A side bar, which Windows 11 has none of, keeps WinRust's own look.
 pub(crate) fn win11() -> bool { style().is_win11() && !vert() }
 
-/// The settings that start out differently there: no gear (the bar's own menu opens the settings), Start before Search,
-/// no line before the tray, and the battery without its percentage.
-pub(crate) fn follows_style(o: Opt) -> bool { matches!(o, Opt::NoGear | Opt::StartFirst | Opt::NoTrayLine | Opt::NoBatteryPct) }
+/// The settings that start out differently there: no Search (Start and Win+S search), Task View or input-language button, no
+/// gear (the bar's own menu opens the settings), Start before Search, no line before the tray, the battery without its
+/// percentage.
+pub(crate) fn follows_style(o: Opt) -> bool {
+    matches!(o, Opt::NoSearch | Opt::NoTaskView | Opt::NoLang | Opt::NoGear | Opt::StartFirst | Opt::NoTrayLine | Opt::NoBatteryPct)
+}
 
 /// What `opt_vals` holds for such a setting while its file is missing: it then follows the style.
 pub(crate) const UNSET: u32 = u32::MAX;
