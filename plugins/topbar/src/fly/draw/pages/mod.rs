@@ -11,7 +11,10 @@ mod mixer;
 mod night;
 mod quick;
 mod start;
+mod start_foot;
 mod start_group;
+#[cfg(test)]
+mod start_shot;
 mod start_rail;
 mod start_tiles;
 mod volume;

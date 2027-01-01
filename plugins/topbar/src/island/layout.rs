@@ -180,16 +180,7 @@ pub(super) fn target(open: bool, hud: bool, rest: u32, timer: bool, covered: boo
     }
 }
 
-/// The height the mods' widget row adds to the open island without a player.
-pub(super) const MOD_ROW: f32 = 34.0;
-
-/// The mods' widget row in the open island without a player, in window px.
-pub(super) fn mod_row(w: i32, h: i32, zoom: f32) -> RECT {
-    RECT { left: isc(16, zoom), top: h - isc(54, zoom), right: w - isc(16, zoom), bottom: h - isc(38, zoom) }
-}
-
-/// `mods`: the mods have widget lines to show, so the open island without a player is `MOD_ROW` taller.
-pub(super) fn dims_at(s: Size, wide: bool, has_media: bool, mods: bool, zoom: f32, alert_zoom: f32, notched: bool, has_stats: bool, net_wide: bool) -> (f32, f32) {
+pub(super) fn dims_at(s: Size, wide: bool, has_media: bool, zoom: f32, alert_zoom: f32, notched: bool, has_stats: bool, net_wide: bool) -> (f32, f32) {
     let (w, h) = match s {
         Size::Hidden => return (NUB.0, 2.0),
         Size::Nub => return NUB,
@@ -198,7 +189,6 @@ pub(super) fn dims_at(s: Size, wide: bool, has_media: bool, mods: bool, zoom: f3
         Size::Compact => COMPACT,
         Size::Hud => return alert_dims(alert_zoom, notched),
         Size::Expanded if has_media => EXPANDED,
-        Size::Expanded if mods => (EXPANDED_IDLE.0, EXPANDED_IDLE.1 + MOD_ROW),
         Size::Expanded => EXPANDED_IDLE,
         Size::Agent => COMPACT_STATS,
         Size::Card => card::SIZE,
@@ -207,12 +197,12 @@ pub(super) fn dims_at(s: Size, wide: bool, has_media: bool, mods: bool, zoom: f3
     (w * zoom, (h + if notched { NOTCH_EXTRA } else { 0.0 }) * zoom)
 }
 
-pub(super) fn dims(s: Size, wide: bool, has_media: bool, mods: bool) -> (f32, f32) {
+pub(super) fn dims(s: Size, wide: bool, has_media: bool) -> (f32, f32) {
     if s == Size::Expanded && winrust_common::style::caelestia() {
         let (w, h) = super::dashboard::size();
         return (w, h + if notch() { NOTCH_EXTRA } else { 0.0 });
     }
-    dims_at(s, wide, has_media, mods, island_scale(), alert_scale(), notch(), stats(), matches!(crate::opt(Opt::NetWidget), 2 | 3))
+    dims_at(s, wide, has_media, island_scale(), alert_scale(), notch(), stats(), matches!(crate::opt(Opt::NetWidget), 2 | 3))
 }
 
 /// One step of a critically-damped-ish spring toward `to` (Apple's island overshoots a touch: so does this).
@@ -243,7 +233,7 @@ pub(super) unsafe fn edge_y() -> i32 {
 /// left of the bottom row. Always: mute, the next sound output, a screenshot and the timer (wider while it runs: it
 /// shows the time left) at the right, in the bottom row with a player and beside the clock without one. Without a player
 /// the date line under the clock (`date_w` px wide, 0 when it is not drawn) opens the month; it stops short of the battery.
-pub(super) fn buttons(w: i32, h: i32, has_media: bool, timer: bool, date_w: i32, mods: bool, zoom: f32) -> Vec<(RECT, Btn)> {
+pub(super) fn buttons(w: i32, h: i32, has_media: bool, timer: bool, date_w: i32, zoom: f32) -> Vec<(RECT, Btn)> {
     if winrust_common::style::caelestia() {
         return super::dashboard::buttons(w);
     }
@@ -253,8 +243,7 @@ pub(super) fn buttons(w: i32, h: i32, has_media: bool, timer: bool, date_w: i32,
         let cy = h - s(19);
         v.push((RECT { left: s(9), top: cy - s(12), right: (s(25) + date_w).min(w - s(104)), bottom: cy + s(12) }, Btn::Date));
     }
-    // without a player the buttons move up when the mods' widget row sits under them (layout::mod_row)
-    let cy = h - s(if has_media { 22 } else if mods { 73 } else { 57 });
+    let cy = h - s(if has_media { 22 } else { 57 });
     let sq = |x: i32, d: i32| RECT { left: x, top: cy - d / 2, right: x + d, bottom: cy - d / 2 + d };
     if has_media {
         // the note and the track's name: open the player (a notch's extra height is above them)

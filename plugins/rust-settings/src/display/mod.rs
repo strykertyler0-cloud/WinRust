@@ -16,7 +16,7 @@ mod refresh;
 
 pub use arrange::{Mon, layout, move_monitor, snap};
 pub(crate) use dpi::changed as dpi_changed;
-pub use config::{Topo, connected, handle, hdr, internal, preferred, scale, scales, set_hdr, set_scale_index, set_topology_to, topology};
+pub use config::{Topo, connected, handle, hdr, internal, scale, scales, set_hdr, set_scale_index, set_topology_to, topology};
 use config::{friendly_name, refresh_rate_for, selected_path, set_scale_rel, set_topology};
 
 

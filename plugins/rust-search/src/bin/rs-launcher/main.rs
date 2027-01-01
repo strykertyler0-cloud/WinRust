@@ -22,24 +22,6 @@ mod run;
 mod place;
 #[path = "../../quick.rs"]
 mod quick;
-#[path = "../../script.rs"]
-mod script;
-#[path = "../../signed.rs"]
-mod signed;
-#[path = "../../store_win.rs"]
-mod store_win;
-#[path = "../../store_scroll.rs"]
-mod store_scroll;
-#[path = "../../store_input.rs"]
-mod store_input;
-#[path = "../../issue_win.rs"]
-mod issue_win;
-#[path = "../../apps_win.rs"]
-mod apps_win;
-#[path = "../../script_host.rs"]
-mod script_host;
-#[path = "../../mods_rt.rs"]
-mod mods_rt;
 #[path = "../../recent.rs"]
 mod recent;
 #[path = "../../launcher_edit.rs"]
@@ -77,6 +59,7 @@ use windows_sys::Win32::{
 
 use winrust_common::content;
 use winrust_common::style::{pal, style, ui_face};
+mod actions;
 mod admin;
 mod format;
 mod hotkeys;
@@ -88,12 +71,12 @@ mod launch;
 mod lifecycle;
 mod menu;
 mod menu_anim;
-mod mods;
 mod purge;
 mod render;
 mod render_purge;
 mod state;
 mod wndproc;
+use actions::*;
 use admin::*;
 use format::*;
 use hotkeys::*;
@@ -103,7 +86,6 @@ use keys::*;
 use launch::*;
 use lifecycle::*;
 use menu::*;
-use mods::*;
 use purge::*;
 use render::*;
 use render_purge::*;
@@ -113,9 +95,6 @@ use wndproc::*;
 fn main() {
     if winrust_common::extract::serve_filter() {
         return;
-    }
-    if winrust_common::launch::args().nth(1).as_deref() == Some("--check") {
-        std::process::exit(mods_rt::check_cli(&winrust_common::launch::args().nth(2).unwrap_or_default()));
     }
     if winrust_common::launch::args().nth(1).as_deref() == Some("--autostart") {
         let exe = std::env::current_exe().unwrap();
@@ -168,11 +147,9 @@ fn main() {
         apply_style(main);
 
         if sync_hotkeys(main, true) == Some(false) {
-            // the bar's search button, Win+R and the mods still need this process; the key is taken over once it is free
+            // the bar's search button, Win+R still need this process; the key is taken over once it is free
             warn_key_taken();
         }
-        load_mods(main);
-        run_startups(&st(|s| s.mods.clone()));
         // Unified shell/search guard: shares a named mutex with topbar so only one WinEvent hook and 30 s sweep runs.
         // Watches IFEO changes and KeepWindowsSearch live, and targets the build-appropriate Search host process.
         std::thread::spawn(winrust_common::shell_block::guard_loop);
@@ -234,7 +211,7 @@ mod tests {
         assert_eq!(path_text(r"C:\My files\a b.txt").as_deref(), Some(r#""C:\My files\a b.txt""#));
         assert_eq!(path_text(r"shell:AppsFolder\C:\Tools\x.exe").as_deref(), Some(r#""C:\Tools\x.exe""#));
         assert_eq!(path_text(r"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), None);
-        let sum = quick::answers("2+2", &[], Vec::new);
+        let sum = quick::answers("2+2", Vec::new);
         assert!(!sum.is_empty() && sum.iter().all(|r| path_text(r).is_none()), "{sum:?}");
     }
 

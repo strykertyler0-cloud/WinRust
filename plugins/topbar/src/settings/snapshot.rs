@@ -8,7 +8,7 @@ use std::{fs, io::{self, Read, Write}, path::Path};
 struct Snapshot([u8; 5]);
 
 fn seal(body: &str) -> String {
-    format!("{body}\n{}\n", i18n::store::sha256_hex(body.as_bytes()))
+    format!("{body}\n{}\n", i18n::hash::sha256_hex(body.as_bytes()))
 }
 
 impl Snapshot {

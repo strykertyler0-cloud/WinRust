@@ -193,7 +193,7 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
 }
 
 /// What "Copy as path" gives for a result: quoted, as Explorer writes it (#847). An app found by name gives its program;
-/// a Store app and an instant row (calculator, mods) have no path.
+/// a Store app and an instant row (the calculator) have no path.
 pub(crate) fn path_text(row: &str) -> Option<String> {
     if quick::split(row).is_some() { return None; }
     let path = match winrust_common::apps::id_of(row) {

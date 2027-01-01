@@ -6,7 +6,7 @@ use windows_sys::Win32::Graphics::GdiPlus::*;
 use winrust_common::style::{self, Style};
 
 mod back;
-pub(super) use back::{aurora_enabled, backdrop, dib, fade, reload_aurora, set_aurora_enabled, solid_base_color, use_aurora, write_backdrop_pixels};
+pub(super) use back::{aurora_enabled, backdrop, dib, fade, reload_aurora, set_aurora_enabled, solid_base_color, use_aurora};
 
 const WHITE: u32 = 0xFF_FFFF;
 
@@ -147,102 +147,64 @@ pub(super) unsafe fn field(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32, lit: 
             fill_rounded_on(g, r, t.accent, 0.13 * lit, d);
             return outline(g, r, t.fg, 0.14 + 0.13 * lit, 1.0, d);
         }
-        fill_rounded_on(g, r, t.fg, if t.light { 0.045 } else { 0.085 } + 0.06 * lit, d);
-        outline(g, r, t.fg, 0.12 + 0.14 * lit, 1.0, d);
+        fill_rounded_on(g, r, if t.light { WHITE } else { t.fg }, if t.light { 0.9 - 0.4 * lit } else { 0.06 + 0.03 * lit }, d);
+        outline(g, r, t.fg, 0.08, 1.0, d);
     }
 }
 
-/// The chosen thing (a page in the sidebar, a segment, a status that is fine): a tinted film with a glowing edge.
-pub(super) unsafe fn chosen(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32) {
-    let glow = if t.light { t.accent } else { mix(t.accent, WHITE, 0.35) };
-    unsafe {
-        if t.themed {
-            fill_rounded_on(g, r, t.accent, 0.15, d);
-            return outline(g, r, t.accent, 0.55, 1.0, d);
-        }
-        if !t.square {
-            // the edge glows outwards
-            for (k, a) in [(3, 0.05), (2, 0.08), (1, 0.12)] {
-                fill_rounded_on(g, RECT { left: r.left - k, top: r.top - k, right: r.right + k, bottom: r.bottom + k }, glow, a, d + 2 * k);
-            }
-        }
-        gradient(g, r, argb(mix(t.accent, WHITE, 0.5), 0.26), argb(t.accent, 0.20), d, false);
-        outline(g, r, glow, 0.85, 1.3, d);
-    }
-}
-
-/// Only the edge of a selection. The glass behind the list stays transparent.
-pub(super) unsafe fn menu_edge(g:*mut GpGraphics, r:RECT, t:&Theme, d:i32, dpi:i32) {
-    if !t.glass || t.square { return; }
-    let glow = if t.light { t.accent } else { mix(t.accent, WHITE, 0.35) };
-    let scale = dpi as f32 / 96.;
-    unsafe {
-        for (k,a) in [(3,0.055),(2,0.09),(1,0.17)] {
-            let k = (k as f32 * scale).round() as i32;
-            let ring = RECT { left:r.left-k,top:r.top-k,right:r.right+k,bottom:r.bottom+k };
-            outline(g,ring,glow,a,1.5*scale,d+2*k);
-        }
-        outline(g,r,glow,if t.light {0.50} else {0.70},scale.max(1.25),d);
-    }
-}
-
-/// A slider from `l` to `r` (device px) at height `cy`, filled to `v` in the two colours; without a value only its track.
-pub(super) unsafe fn slider(g: *mut GpGraphics, l: i32, r: i32, cy: i32, v: Option<f32>, colors: (u32, u32), t: &Theme, dpi: i32) {
+/// What floats over the page (a list, a message): a solid surface with a hairline edge and a soft shadow a little below it.
+pub(super) unsafe fn float(mem: HDC, r: RECT, t: &Theme, d: i32, dpi: i32) {
     let p = |v: i32| v * dpi / 96;
-    let (h, rd) = (p(6), |v: i32| if t.square { 0 } else { v });
+    unsafe {
+        with_canvas(mem, |g| {
+            for n in [5, 3, 1] {
+                let s = inset(r, -p(n));
+                fill_rounded_on(g, RECT { top: s.top + p(3), bottom: s.bottom + p(3), ..s }, 0, if t.light { 0.05 } else { 0.13 }, if t.square { 0 } else { d + 2 * p(n) });
+            }
+            fill_rounded_on(g, r, mix(t.card, t.fg, if t.light { 0.0 } else { 0.015 }), 1.0, d);
+            outline(g, r, t.fg, 0.12, 1.0, d);
+        });
+    }
+}
+
+/// A slider from `l` to `r` (device px) at height `cy`, filled to `v`; without a value only its track. `lit` 0..1: under the
+/// pointer, the dot in the thumb grows.
+#[allow(clippy::too_many_arguments)]
+pub(super) unsafe fn slider(g: *mut GpGraphics, l: i32, r: i32, cy: i32, v: Option<f32>, lit: f32, t: &Theme, dpi: i32) {
+    let p = |v: i32| v * dpi / 96;
+    let (h, rd) = (p(4), |v: i32| if t.square { 0 } else { v });
     let bar = RECT { left: l, top: cy - h / 2, right: r, bottom: cy - h / 2 + h };
     unsafe {
-        fill_rounded_on(g, bar, t.fg, 0.16, rd(h));
+        fill_rounded_on(g, bar, t.fg, if t.light { 0.45 } else { 0.54 }, rd(h));
         let Some(v) = v else { return };
         let x = l + ((r - l) as f32 * v.clamp(0.0, 1.0)) as i32;
         let disc = |rad: i32, color: u32, a: f32| fill_rounded_on(g, RECT { left: x - rad, top: cy - rad, right: x + rad, bottom: cy + rad }, color, a, rd(rad * 2));
-        if t.themed {
-            fill_rounded_on(g, RECT { right: x, ..bar }, t.accent, 1.0, rd(h));
-            disc(p(9), t.card, 1.0);
-            return disc(p(7), t.fg, 1.0);
-        }
-        gradient(g, RECT { right: x, ..bar }, argb(colors.0, 1.0), argb(colors.1, 1.0), rd(h), true);
-        disc(p(13), colors.1, 0.22);
-        disc(p(10), WHITE, 0.92);
-        disc(p(9), colors.1, 1.0);
+        fill_rounded_on(g, RECT { right: x, ..bar }, t.accent, 1.0, rd(h));
+        disc(p(11), 0, 0.12);
+        disc(p(10), if t.light { WHITE } else { mix(t.card, t.fg, 0.12) }, 1.0);
+        disc(p(5) + (p(2) as f32 * lit).round() as i32, t.accent, 1.0);
     }
 }
 
-/// A switch that ends at `right`; `at` 0 (off) .. 1 (on), None: disabled. `warm`: the night light's amber knob.
-pub(super) unsafe fn switch(g: *mut GpGraphics, right: i32, cy: i32, at: Option<f32>, t: &Theme, dpi: i32, warm: bool) {
+/// A switch that ends at `right`; `at` 0 (off) .. 1 (on), None: disabled. `lit`: under the pointer, the knob is a little larger.
+pub(super) unsafe fn switch(g: *mut GpGraphics, right: i32, cy: i32, at: Option<f32>, t: &Theme, dpi: i32, lit: bool) {
     let p = |v: i32| v * dpi / 96;
-    let (w, h, rd) = (p(42), p(24), |v: i32| if t.square { 0 } else { v });
+    let (w, h, rd) = (p(40), p(20), |v: i32| if t.square { 0 } else { v });
     let r = RECT { left: right - w, top: cy - h / 2, right, bottom: cy - h / 2 + h };
+    let on = at.unwrap_or(0.0);
+    let x = r.left + h / 2 + ((w - h) as f32 * on) as i32;
+    let rad = if lit && at.is_some() { p(7) } else { p(6) };
+    let knob = RECT { left: x - rad, top: cy - rad, right: x + rad, bottom: cy + rad };
     unsafe {
-        let Some(at) = at else {
-            fill_rounded_on(g, r, t.fg, 0.08, rd(h));
-            let k = RECT { left: r.left + p(2), top: r.top + p(2), right: r.left + h - p(2), bottom: r.bottom - p(2) };
-            return fill_rounded_on(g, k, t.fg, 0.25, rd(h - p(4)));
-        };
-        if t.themed {
-            let x = r.left + p(4) + ((w - h) as f32 * at) as i32;
-            let knob = RECT { left: x, top: r.top + p(4), right: x + h - p(8), bottom: r.bottom - p(4) };
-            fill_rounded_on(g, r, t.accent, at, rd(h));
-            outline(g, r, mix(t.dim, t.accent, at), 1.0, 1.0, rd(h));
-            return fill_rounded_on(g, knob, mix(t.dim, t.bg, at), 1.0, rd(h - p(8)));
+        if at.is_none() {
+            outline(g, r, t.fg, 0.2, 1.0, rd(h));
+            return fill_rounded_on(g, knob, t.fg, 0.25, rd(rad * 2));
         }
-        fill_rounded_on(g, r, t.fg, 0.2 * (1.0 - at), rd(h));
-        let end = if warm { rgb(255, 205, 140) } else { blue(t).1 };
-        gradient(g, r, argb(t.accent, at), argb(mix(t.accent, end, if warm { 0.75 } else { 0.35 }), at), rd(h), true);
-        let x = r.left + p(2) + ((w - h) as f32 * at) as i32;
-        let knob = if warm { mix(WHITE, rgb(255, 232, 196), at) } else { WHITE };
-        fill_rounded_on(g, RECT { left: x, top: r.top + p(2), right: x + h - p(4), bottom: r.bottom - p(2) }, knob, 1.0, rd(h - p(4)));
+        fill_rounded_on(g, r, t.fg, 0.04 * (1.0 - on), rd(h));
+        fill_rounded_on(g, r, t.accent, on, rd(h));
+        outline(g, r, t.fg, 0.58 * (1.0 - on), 1.0, rd(h));
+        fill_rounded_on(g, knob, mix(t.dim, t.on_accent, on), 1.0, rd(rad * 2));
     }
-}
-
-/// The colours of the sound's sliders: indigo to lilac, the style's own accent on the square ones.
-pub(super) fn sound(t: &Theme) -> (u32, u32) {
-    if t.square { blue(t) } else { (rgb(112, 112, 242), rgb(196, 170, 255)) }
-}
-
-/// The colours of the screen's slider and of a switch that is on.
-pub(super) fn blue(t: &Theme) -> (u32, u32) {
-    (t.accent, mix(t.accent, if t.glass { rgb(200, 245, 255) } else { WHITE }, 0.65))
 }
 
 #[cfg(test)]

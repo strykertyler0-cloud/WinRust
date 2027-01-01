@@ -102,10 +102,6 @@ Windows Search는 선택 사항입니다. Windows Search 서비스가 없는 경
 
 UAC에서 **다른 관리자 계정**의 암호를 입력하더라도 시작 프로그램, 예약 작업, PowerShell 프로필, 검색 권한 등 사용자별 설정은 로그인한 사용자에게 적용됩니다. 설치 프로그램이 로그인 사용자를 확인하지 못하면 변경을 시작하기 전에 중단합니다.
 
-**자동 업데이트:** 최초 설치 후 `WinRust-update` 예약 작업이 SYSTEM 권한으로 UAC 확인 없이 부팅 시 및 온라인 상태에서 매시간 최신 릴리스를 확인합니다(`rs-du`의 30일 격리 정리도 백그라운드에서 실행합니다). 새 `WinRust.exe`(릴리스에서 별도로 제공하는 프로그램이 있으면 해당 프로그램도)를 다운로드하고 프로젝트 키로 서명된 매니페스트와 대조합니다. 변조되었거나 서명되지 않은 릴리스는 거부됩니다. 새 `WinRust.exe`는 내장된 버전과 다른 설치 프로그램만 교체합니다. 이미 설치된 파일만 교체하며, 실행 중인 프로그램은 다음 실행(로그인 또는 재부팅) 때 새 버전으로 전환됩니다. 데이터 통신 연결(예: 휴대폰 핫스팟)에서는 릴리스를 다운로드하기 전에 먼저 묻습니다. 로그: `%ProgramData%\plugin-launcher\install.log` (`autoupdate:`로 시작하는 줄). 자동 업데이트를 끄려면 작업 스케줄러에서 `WinRust-update` 작업을 비활성화하세요. **Remove WinRust**를 실행하면 이 작업도 삭제됩니다.
-
-**최신 병합 빌드:** 다음 릴리스 전 수정 사항을 먼저 쓰려면 `main` 푸시마다 **Actions → `build`**에 업로드되는 **`WinRust`**(x64) 및 **`WinRust-arm64`** 아티팩트를 받으면 됩니다. **WinRust 설정 → WinRust 업데이트** 또는 **WinRust Updater**에서 **개발자 빌드 받기**(기본값 꺼짐)를 켤 수도 있습니다. 업데이트는 익명으로 확인합니다. 자동 업데이트를 켜고 알림 전용을 끄면 서명이 검증된 빌드가 자동 설치됩니다. 서명되지 않은 Actions 빌드는 관리자 권한 없이 Git Credential Manager로 다운로드하며 설치할 때마다 확인이 필요합니다. 끄면 서명된 안정판을 복원하거나 다음 안정판 출시를 기다릴 수 있습니다.
-
 **수동 업데이트:** 릴리스 페이지에서 새 `WinRust.exe`를 다운로드해 관리자 권한으로 실행한 뒤 첫 화면에서 **Update…**를 누르세요. 설치된 구성 요소가 모두 체크되어 있으니 그대로 둘 항목만 체크를 해제하고 **Update**를 누르면 됩니다. 설정과 저장된 Windows 원래 값은 유지됩니다.
 
 설치 프로그램의 화면 모서리에서 언어를 선택할 수 있습니다. 영어, 러시아어, 일본어, 브라질 포르투갈어, 중국어 간체, 체코어, 스페인어, 독일어, 프랑스어, 터키어, 중국어 번체, 한국어, 우크라이나어, 아랍어, 폴란드어를 지원합니다. 한국어 번역이 없는 문자열은 영어로 표시됩니다. 작업 표시줄의 톱니바퀴(**Bar settings → Language**)와 rust-settings의 개인 설정(**Interface language**)에서도 언어를 바꿀 수 있습니다. 선택한 언어는 `%ProgramData%\WinRust\lang.txt`에 저장됩니다 (`en`, `ru`, `ja`, `pt`, `zh`, `cs`, `es`, `de`, `fr`, `tr`, `zh-TW`, `ko`, `uk`, `ar`, `pl`). 실행 중인 WinRust 프로그램은 재시작 없이 1초 이내에 언어를 전환합니다. 메뉴나 열 제목처럼 창을 열 때 만들어지는 일부 텍스트는 해당 창을 다시 열어야 반영됩니다.
@@ -122,7 +118,6 @@ UAC에서 **다른 관리자 계정**의 암호를 입력하더라도 시작 프
 
 다운로드한 파일 확인 방법:
 
-- `Get-FileHash WinRust.exe` 값이 같은 릴리스의 `manifest.txt`에 있는 해시와 같아야 합니다(프로젝트 키로 서명되었으며 자동 업데이트도 같은 파일을 확인합니다).
 - 모든 소스는 이 저장소에 있고, CI가 푸시할 때마다 빌드하고 테스트합니다.
 
 설치 프로그램이 파일이 제거되었다고 알리면 백신이 가져간 것입니다. 격리 보관소에서 복원하고 제조사에 오탐으로 신고해 주세요(대부분 웹 양식이 있습니다).
@@ -143,7 +138,7 @@ UAC에서 **다른 관리자 계정**의 암호를 입력하더라도 시작 프
 <summary><b>rust-search</b> · 모든 NTFS 드라이브의 파일 검색, Alt+Space</summary>
 <br>
 
-topbar와 함께 사용하면 Win+R로 실행 모드가 열립니다. 실행 기록, 폴더 자동 완성(Tab), Ctrl+Shift+Enter로 관리자 권한 실행을 지원합니다. Win+S로 검색을 열고, Win+Q는 활성 창을 닫습니다(설정 가능). 검색 결과 위에 계산기(`2+2*2`, Enter를 누르면 복사), 이름으로 찾는 Windows 도구 및 설정, `kill <name>` 프로세스 종료, 모드 명령을 표시합니다. 시작 메뉴 상단에 **모드 스토어**가 고정됩니다 (`mods`를 입력해도 열림). 커뮤니티 모드는 단축키, 검색 명령, 타이머, 창/배터리/클립보드 반응, 작업 표시줄 위젯, 텍스트 확장 등을 지원합니다. 샌드박스에서 실행되며 설치 전 권한을 표시합니다. 검토 및 서명된 모드에는 **✓ Checked by a moderator** 표시가 붙습니다 ([직접 만들기](mods/README.md)). 결과에서 제외할 폴더는 `%APPDATA%\WinRust\search-exclude.txt`에 한 줄씩 적으세요(`D:\Builds`, 드라이브 전체 `W:`, 어디서나 같은 이름 `node_modules`). 다음 검색부터 적용됩니다. 특정 드라이브의 색인을 중지하려면 작업 스케줄러(관리자)에서 `rs-search-<문자>` 작업을 비활성화하세요(재설치/업데이트 후에도 유지됩니다). 파일 내용 검색: `text:phrase *.rs C:\folder` (확장자와 폴더는 생략 가능, 기본값은 사용자 프로필). 일반 텍스트, PDF, Office 문서를 읽으며 최근에 변경한 파일부터 검색합니다. 백그라운드 색인은 없습니다. 첫 검색은 파일을 읽어야 해서 몇 분이 걸릴 수 있고(백신이 열 때마다 검사), 이후에는 몇 초면 됩니다. 기억한 내용은 `%LOCALAPPDATA%\rs-search\content.bin`에 저장됩니다(파일 수십만 개에 수백 MB).
+topbar와 함께 사용하면 Win+R로 실행 모드가 열립니다. 실행 기록, 폴더 자동 완성(Tab), Ctrl+Shift+Enter로 관리자 권한 실행을 지원합니다. Win+S로 검색을 열고, Win+Q는 활성 창을 닫습니다(설정 가능). 검색 결과 위에 계산기(`2+2*2`, Enter를 누르면 복사), 이름으로 찾는 Windows 도구 및 설정, `kill <name>` 프로세스 종료를 표시합니다. 결과에서 제외할 폴더는 `%APPDATA%\WinRust\search-exclude.txt`에 한 줄씩 적으세요(`D:\Builds`, 드라이브 전체 `W:`, 어디서나 같은 이름 `node_modules`). 다음 검색부터 적용됩니다. 특정 드라이브의 색인을 중지하려면 작업 스케줄러(관리자)에서 `rs-search-<문자>` 작업을 비활성화하세요(재설치/업데이트 후에도 유지됩니다). 파일 내용 검색: `text:phrase *.rs C:\folder` (확장자와 폴더는 생략 가능, 기본값은 사용자 프로필). 일반 텍스트, PDF, Office 문서를 읽으며 최근에 변경한 파일부터 검색합니다. 백그라운드 색인은 없습니다. 첫 검색은 파일을 읽어야 해서 몇 분이 걸릴 수 있고(백신이 열 때마다 검사), 이후에는 몇 초면 됩니다. 기억한 내용은 `%LOCALAPPDATA%\rs-search\content.bin`에 저장됩니다(파일 수십만 개에 수백 MB).
 
 **Windows에서 바뀌는 것:** Windows Search 서비스를 비활성화하고 SearchHost.exe를 차단하며 작업 표시줄 검색 상자를 숨깁니다.
 
@@ -165,7 +160,7 @@ topbar와 함께 사용하면 Win+R로 실행 모드가 열립니다. 실행 기
 
 Explorer 없이 동작합니다. 검색, 작업 보기, 설정 버튼 숨기기, 넓은 검색창, 글자 크기, 터치 키보드 버튼을 지원합니다. 앱 행 가운데 정렬, 모니터별 창 표시, 여러 창 클릭 미리 보기, PrtSc 영역 캡처, Alt+Tab 호버 및 스토어 배너 숨기기 기능이 있습니다. 알림을 클릭하면 전체 내용을 표시하고 네트워크 목록에서 VPN 버튼을 사용할 수 있습니다. v0.8.7부터: 창을 끌 때 맞춤 위치 미리 보기, Explorer 없이 Win+화살표, 작업 보기 버튼의 가상 데스크톱, 앱 점프 목록, 앱 버튼에 놓은 파일을 그 앱으로 열기, 빠른 설정의 VPN 타일과 볼륨 믹서, 아일랜드 날짜를 누르면 달력, 잠금·절전·종료 전 확인, 선택 사항인 휴지통 버튼과 GPU 위젯, 트레이 아이콘 크기와 아이콘 간격. Win+Shift+S로 도구 모음 열기: 영역, 창 또는 전체 화면을 스크린샷이나 동영상으로 저장. Win+Shift+R로 녹화 시작 및 종료(컴퓨터 소리가 포함된 MP4, 마이크 녹음 선택 가능, `Videos\Screen Recordings`에 저장).
 
-**Windows에서 바뀌는 것:** 기본 작업 표시줄을 숨깁니다. **reshell**도 설치합니다(바로 가기: Win+Ctrl+1/2/3 및 Win+\`으로 가상 데스크톱 전환, Win+1..9,0 / Win+Shift+1..9,0로 작업 표시줄 앱 실행, Win+D 바탕 화면 표시, Win+I 설정 열기, Win+E 파일 관리자 열기. topbar가 종료되면 작업 표시줄 복원). **rs-du**와 PowerShell 프로필 설정도 포함됩니다 (`zoxide`, `grep`=rg, `ll`=eza, `cat`=bat; 해당 도구가 없으면 아무 작업도 하지 않음). **rust-settings**도 설치되어 있으면 **Bar settings**는 WinRust 설정의 **Topbar** 페이지(8개 카드, 실시간 미리 보기, 기본 바 메뉴 편집기, 시계·소리 아이콘 표시 토글)를 엽니다. **rust-settings**가 없으면 톱니바퀴 또는 작업 표시줄 우클릭 메뉴의 **Bar settings**에서 독립 설정 창이 열리며 테마/색상, 저장된 테마, 위치/크기, 버튼, 창/알림, 언어, 초기화를 설정할 수 있습니다. 변경 사항은 즉시 적용되며 키보드(화살표, Enter, Tab, Esc)로 조작할 수 있습니다. 앱 버튼을 드래그해 순서를 바꿀 수 있습니다. 시작 메뉴는 폴더 기준으로 앱을 그룹화하고 고정 앱을 위에 표시합니다. 넓은 검색창이 켜져 있으면 검색 결과가 창 위에 표시됩니다. CPU/메모리 위젯, 보조 모니터별 알림 영역 아이콘, 창을 드래그하는 동안 가운데 클릭해 다음 모니터로 이동하는 기능도 있습니다. 재생 중인 곡을 바에 보여 주는 위젯 [View Bar Spotify](plugins/view-bar-spotify/README.md)도 설치합니다(`viewbar`로 열고 `viewbar off`로 닫음).
+**Windows에서 바뀌는 것:** 기본 작업 표시줄을 숨깁니다. **reshell**도 설치합니다(바로 가기: Win+Ctrl+1/2/3 및 Win+\`으로 가상 데스크톱 전환, Win+1..9,0 / Win+Shift+1..9,0로 작업 표시줄 앱 실행, Win+D 바탕 화면 표시, Win+I 설정 열기, Win+E 파일 관리자 열기. topbar가 종료되면 작업 표시줄 복원). **rs-du**와 PowerShell 프로필 설정도 포함됩니다 (`zoxide`, `grep`=rg, `ll`=eza, `cat`=bat; 해당 도구가 없으면 아무 작업도 하지 않음). **rust-settings**도 설치되어 있으면 **Bar settings**는 WinRust 설정의 **Topbar** 페이지(8개 카드, 실시간 미리 보기, 기본 바 메뉴 편집기, 시계·소리 아이콘 표시 토글)를 엽니다. **rust-settings**가 없으면 톱니바퀴 또는 작업 표시줄 우클릭 메뉴의 **Bar settings**에서 독립 설정 창이 열리며 테마/색상, 저장된 테마, 위치/크기, 버튼, 창/알림, 언어, 초기화를 설정할 수 있습니다. 변경 사항은 즉시 적용되며 키보드(화살표, Enter, Tab, Esc)로 조작할 수 있습니다. 앱 버튼을 드래그해 순서를 바꿀 수 있습니다. 시작 메뉴는 폴더 기준으로 앱을 그룹화하고 고정 앱을 위에 표시합니다. 넓은 검색창이 켜져 있으면 검색 결과가 창 위에 표시됩니다. CPU/메모리 위젯, 보조 모니터별 알림 영역 아이콘, 창을 드래그하는 동안 가운데 클릭해 다음 모니터로 이동하는 기능도 있습니다.
 
 </details>
 
@@ -405,7 +400,6 @@ flowchart LR
     search["rust-search"]
     launcher["rs-launcher"]
     oxid["oxid-settings"]
-    spotify["view-bar-spotify"]
   end
 
   subgraph tools["앱과 도구"]
@@ -432,7 +426,6 @@ flowchart LR
   topbar --> reshell
   topbar --> rsdu
   topbar --> oxid
-  topbar --> spotify
   explorer --> rsshell
   search --> launcher
   taskmgr --> rsdu
@@ -489,7 +482,6 @@ plugin-launcher update <plugin>|all        (cargo target\release 빌드에서 pa
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes [--settings] (모두 제거)
 plugin-launcher try [minutes]            (임시 폴더에서 15분간 작업 표시줄 체험 후 원래 상태로 복귀)
-plugin-launcher autoupdate               (WinRust-update 작업이 실행하는 업데이트 확인을 즉시 수행)
 ```
 
 새로 전체 설치할 때 `rust-explorer`를 포함하려면 `plugin-launcher install all rust-explorer --yes`를 실행합니다. `topbar`가 이미 설치되어 있다면 `rust-explorer`만 따로 설치할 수 있습니다.

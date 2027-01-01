@@ -105,14 +105,6 @@ pub fn handle() -> HMONITOR {
     unsafe { MonitorFromPoint(pos, MONITOR_DEFAULTTOPRIMARY) }
 }
 
-/// The resolution the display itself prefers (its native one).
-pub fn preferred() -> Option<(u32, u32)> {
-    let p = selected_path()?;
-    let mut m: DISPLAYCONFIG_TARGET_PREFERRED_MODE = unsafe { std::mem::zeroed() };
-    m.header = header(DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE, size_of::<DISPLAYCONFIG_TARGET_PREFERRED_MODE>(), &p, true);
-    (unsafe { DisplayConfigGetDeviceInfo(&mut m.header) } == 0).then_some((m.width, m.height))
-}
-
 /// How the displays work together: the four modes of Win+P.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Topo {

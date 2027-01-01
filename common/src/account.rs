@@ -19,6 +19,25 @@ pub fn display_name() -> &'static str {
     })
 }
 
+/// The SID of the account this program runs as, as text.
+pub fn sid() -> Option<String> {
+    use windows_sys::Win32::{Foundation::{CloseHandle, LocalFree}, Security::{Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser}, System::Threading::{GetCurrentProcess, OpenProcessToken}};
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 { return None; }
+        let mut buf = [0u64; 64];
+        let (mut n, mut text) = (0, std::ptr::null_mut());
+        let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), size_of_val(&buf) as u32, &mut n) != 0
+            && ConvertSidToStringSidW((*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut text) != 0;
+        CloseHandle(token);
+        if !ok || text.is_null() { return None; }
+        let len = (0..).take_while(|&i| *text.add(i) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
+        LocalFree(text.cast());
+        Some(sid)
+    }
+}
+
 /// The first name that says something.
 fn pick(full: [Option<String>; 2], user: String) -> String {
     full.into_iter().flatten().map(|n| n.trim().to_string()).find(|n| !n.is_empty()).unwrap_or(user)

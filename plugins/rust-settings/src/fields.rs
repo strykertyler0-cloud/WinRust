@@ -6,9 +6,9 @@ use super::*;
 pub(super) fn search_rect(cw: i32, dpi: i32) -> (RECT, RECT) {
     let p = |n: i32| n * dpi / 96;
     let (l, right) = col(cw, dpi);
-    let width = ((right - l) / 2).min(p(320));
-    let r = RECT { left: right - width, top: p(52), right, bottom: p(84) };
-    (r, RECT { left: r.left + p(34), top: p(58), right: right - p(8), bottom: p(79) })
+    let width = ((right - l) / 2).min(p(300));
+    let r = RECT { left: right - width, top: p(60), right, bottom: p(92) };
+    (r, RECT { left: r.left + p(40), top: p(67), right: right - p(8), bottom: p(86) })
 }
 
 pub(super) unsafe fn open_app_search(hwnd: HWND) {
@@ -24,6 +24,22 @@ pub(super) unsafe fn open_app_search(hwnd: HWND) {
         SendMessageW(ed, EM_LIMITTEXT, 256, 0);
         EDIT_PROC.store(SetWindowLongPtrW(ed, GWLP_WNDPROC, edit_proc as *const () as isize), std::sync::atomic::Ordering::Relaxed);
         SetFocus(ed);
+    }
+}
+
+/// What the empty search field says, over what it painted itself (Windows' own cue banner needs a newer control library).
+unsafe fn placeholder(ed: HWND) {
+    unsafe {
+        let (mut rc, dc): (RECT, _) = (std::mem::zeroed(), GetDC(ed));
+        GetClientRect(ed, &mut rc);
+        let old = SelectObject(dc, APP.with_borrow(|a| a.fonts[0]) as _);
+        SetBkMode(dc, TRANSPARENT as _);
+        SetTextColor(dc, theme().dim);
+        rc.left += 1;
+        let text = wide(tr!("rust_settings.search_apps"));
+        DrawTextW(dc, text.as_ptr(), -1, &mut rc, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        SelectObject(dc, old);
+        ReleaseDC(ed, dc);
     }
 }
 
@@ -72,7 +88,7 @@ fn ctrl() -> bool { unsafe { GetKeyState(VK_CONTROL as i32) < 0 && GetKeyState(V
 /// The field's own procedure, which keeps Enter and Esc (a single-line edit only beeps at them) for the window.
 pub(super) unsafe extern "system" fn edit_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        if GetDlgCtrlID(h) == sidebar::NAV_SEARCH {
+        if GetDlgCtrlID(h) == searchbox::NAV_SEARCH {
             match (msg, wp as u16) {
                 (WM_KEYDOWN, VK_RETURN | VK_ESCAPE | VK_UP | VK_DOWN) => { PostMessageW(GetParent(h), WM_NAV_KEY, wp, 0); return 0; }
                 (WM_KEYDOWN, VK_K | VK_F | VK_A) if ctrl() => { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
@@ -92,6 +108,11 @@ pub(super) unsafe extern "system" fn edit_proc(h: HWND, msg: u32, wp: WPARAM, lp
                 _ => {}
             }
         }
+        if msg == WM_PAINT && GetDlgCtrlID(h) == APP_SEARCH {
+            let done = CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(EDIT_PROC.load(std::sync::atomic::Ordering::Relaxed)), h, msg, wp, lp);
+            if GetWindowTextLengthW(h) == 0 { placeholder(h); }
+            return done;
+        }
         match msg {
             WM_SYSKEYDOWN if wp == VK_LEFT as usize => { PostMessageW(GetParent(h), msg, wp, lp); 0 } // back
             WM_KEYDOWN if wp == VK_RETURN as usize || wp == VK_ESCAPE as usize => {
@@ -106,12 +127,12 @@ pub(super) unsafe extern "system" fn edit_proc(h: HWND, msg: u32, wp: WPARAM, lp
     }
 }
 
-/// Moves the edit fields (the prompt's field, the Apps search and the sidebar search) to where the layout at `dpi` draws them.
+/// Moves the edit fields (the prompt's field, the Apps search and the search in the title bar) to where the layout at `dpi` draws them.
 pub(crate) unsafe fn place_edits(hwnd: HWND, dpi: i32) {
     unsafe {
         let ed = APP.with_borrow(|a| a.edit);
         let search = GetDlgItem(hwnd, APP_SEARCH);
-        let nav = GetDlgItem(hwnd, sidebar::NAV_SEARCH);
+        let nav = GetDlgItem(hwnd, searchbox::NAV_SEARCH);
         if ed != 0 || !search.is_null() || !nav.is_null() {
             let mut rc: RECT = std::mem::zeroed();
             GetClientRect(hwnd, &mut rc);
@@ -124,7 +145,7 @@ pub(crate) unsafe fn place_edits(hwnd: HWND, dpi: i32) {
                 MoveWindow(search, e.left, e.top, e.right - e.left, e.bottom - e.top, 1);
             }
             if !nav.is_null() {
-                let e = sidebar::field(dpi);
+                let e = searchbox::edit_rect(rc.right, dpi);
                 MoveWindow(nav, e.left, e.top, e.right - e.left, e.bottom - e.top, 1);
             }
         }

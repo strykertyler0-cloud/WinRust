@@ -4,8 +4,8 @@ use super::*;
 use super::favorites::{FAV_ROWS, fav_show};
 
 pub(in crate::fly) fn list_y() -> i32 { fav_y() + fav_h() + cap_h() }
-/// Where the favourites row would start: under the store banner, or in its place.
-pub(in crate::fly) fn fav_y() -> i32 { start_top() + if store_on() { 62 } else { 0 } }
+/// Where the favourites row starts.
+pub(in crate::fly) fn fav_y() -> i32 { start_top() }
 
 pub(super) fn search_visible(hide_empty: bool, empty: bool, composing: bool) -> bool {
     !hide_empty || !empty || composing
@@ -94,7 +94,7 @@ pub(in crate::fly) fn start_kbd_rect(w: i32) -> RECT {
         let [l, t, ri, b] = mac_search_rects(w, true).2.unwrap();
         r(l, t, ri, b)
     } else {
-        r(w - 58, 24, w - 26, 52)
+        r(w - MARGIN - 38, SEARCH_Y + 4, w - MARGIN - 6, SEARCH_Y + 32)
     }
 }
 
@@ -109,14 +109,19 @@ pub(in crate::fly) fn start_search_rect(w: i32, h: i32) -> Option<RECT> {
         let (_, field, _) = mac_search_rects(w, show_start_kbd());
         return Some(r(field[0], field[1], field[2], field[3]));
     }
-    Some(r(64, 20, if show_start_kbd() { w - 64 } else { w - 28 }, 56))
+    Some(r(MARGIN + 44, SEARCH_Y, w - MARGIN - if show_start_kbd() { 44 } else { 12 }, SEARCH_Y + 36))
 }
 
-pub(in crate::fly) fn start_top() -> i32 { if show_start_search() { 66 } else { 14 } }
-
-pub(in crate::fly) fn store_on() -> bool {
-    crate::store_shown()
+/// Top of the search field.
+pub(in crate::fly) const SEARCH_Y: i32 = 28;
+pub(in crate::fly) fn start_top() -> i32 {
+    match (show_start_search(), crate::mac()) {
+        (true, true) => 66,
+        (true, false) => SEARCH_Y + 36 + 12,
+        (false, _) => 14,
+    }
 }
+
 /// Height of Start's favourites row in the macOS style (0 when it is off, a search is typed, or nothing qualifies).
 pub(in crate::fly) fn fav_h() -> i32 { if fav_on() { fav_full() } else { 0 } }
 /// That height with nothing typed, whatever is typed now: Start keeps its size while a search is typed.
@@ -125,7 +130,7 @@ fn fav_full() -> i32 { if fav_show() { FAV_H + FAV_ROW * (fav_rows() - 1) } else
 // The macOS style's Start: narrower, rows a little lower, the list led by the recent apps under a caption, and a
 // column of places and tools at its right while nothing is typed.
 /// Start's width in logical px.
-pub(in crate::fly) fn start_w() -> i32 { if crate::start_win7() { win7::WIN7_W } else if crate::mac() { 500 } else { 560 + phone::panel_w() } }
+pub(in crate::fly) fn start_w() -> i32 { if crate::start_win7() { win7::WIN7_W } else if crate::mac() { 500 } else { 600 + phone::panel_w() } }
 /// One row of the list.
 pub(super) fn row_h() -> i32 { if crate::mac() { 36 } else { 40 } }
 /// Start's height below its app list.
@@ -241,10 +246,10 @@ pub(in crate::fly) fn start_h() -> i32 {
     if crate::mac() {
         // as tall as its favourites and eight rows under their caption need (ten links fit beside those); the same
         // while a search is typed
-        let top = 66 + (if store_on() { 62 } else { 0 }) + fav_full();
+        let top = 66 + fav_full();
         return room.min(top + CAP_H + MAC_ROWS * row_h() + foot()).max(top + CAP_H + row_h() * 3 + foot());
     }
-    room.min(640 + fav_h()).max(list_y() + 40 * 3 + START_FOOT)
+    room.min(660).max(list_y() + 40 * 3 + START_FOOT)
 }
 
 /// App rows that fit in Start; in the grid, the tiles that fit.

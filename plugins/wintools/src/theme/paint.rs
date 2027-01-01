@@ -1,5 +1,5 @@
 use super::{MENU, fill, label, strip, tab_cross, ui_font};
-use crate::{draw, gui::*};
+use crate::{anim::mix, draw, gui::*};
 use windows_sys::Win32::{
     Graphics::Gdi::*,
     UI::Shell::DefSubclassProc,
@@ -124,16 +124,20 @@ pub(super) fn cover_menu_line(h: HWND) {
     }
 }
 
-/// DarkMode_Explorer has no edge for an edit box or a list box and Windows draws a thick white one: this puts the grey line of the other boxes there.
-pub(super) unsafe extern "system" fn edge_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
-    let done = unsafe { DefSubclassProc(h, msg, wp, lp) };
-    if msg == WM_NCPAINT && !style::style().light() && unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_CLIENTEDGE != 0 {
-        unsafe {
+/// Windows draws a bright, thick edge around lists and boxes: this puts the thin line of the other parts there. A box to type
+/// in has it a little clearer, and in the accent colour while it has the keyboard.
+pub(super) unsafe extern "system" fn edge_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, field: usize) -> LRESULT {
+    unsafe {
+        let done = DefSubclassProc(h, msg, wp, lp);
+        let focus = field != 0 && matches!(msg, WM_SETFOCUS | WM_KILLFOCUS);
+        if (msg == WM_NCPAINT || focus) && GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_CLIENTEDGE != 0 {
+            let p = pal();
+            let line = if field == 0 { p.line } else if GetFocus() == h { p.accent } else { mix(p.line, p.text, 0.2) };
             let mut r: RECT = std::mem::zeroed();
             GetWindowRect(h, &mut r);
             OffsetRect(&mut r, -r.left, -r.top);
             let dc = GetWindowDC(h);
-            for colour in [0x9B9B9B, pal().bg] {
+            for colour in [line, p.bg] {
                 let b = CreateSolidBrush(colour);
                 FrameRect(dc, &r, b);
                 DeleteObject(b);
@@ -141,8 +145,8 @@ pub(super) unsafe extern "system" fn edge_proc(h: HWND, msg: u32, wp: WPARAM, lp
             }
             ReleaseDC(h, dc);
         }
+        done
     }
-    done
 }
 
 /// On the list view: its header reports custom draw to the list, not to the main window.

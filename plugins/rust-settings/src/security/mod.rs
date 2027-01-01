@@ -1,11 +1,10 @@
-//! The Security page: a "Security at a glance" card grid plus focused sub-pages backed by Security Center,
+//! The Security page: a list of its parts plus their rows, backed by Security Center,
 //! Defender WMI (`root\Microsoft\Windows\Defender`), DeviceGuard WMI (`root\Microsoft\Windows\DeviceGuard`),
 //! `INetFwPolicy2` COM, and the registry. Documented Win32/COM/WMI/registry calls only (no shell, no `reg.exe`, no PowerShell).
 //! Settings locked by Windows Tamper Protection (or without a direct API) open the matching `windowsdefender://` page.
 use super::*;
 use std::{
     ffi::c_void,
-    rc::Rc,
     sync::{
         Mutex, OnceLock,
         atomic::AtomicBool,
@@ -24,8 +23,6 @@ static HVCI_RUNNING: OnceLock<Option<bool>> = OnceLock::new();
 static HVCI_BOOT_FALLBACK: OnceLock<Option<bool>> = OnceLock::new();
 thread_local! {
     static VIEW: std::cell::Cell<SecView> = const { std::cell::Cell::new(SecView::Home) };
-    /// The cards as they were last read, for the frames of a hover or a scroll.
-    static CARDS: RefCell<Option<Rc<Vec<CardInfo>>>> = const { RefCell::new(None) };
 }
 
 const NO_WINDOW: u32 = 0x0800_0000;
@@ -40,37 +37,6 @@ const HVCI_KEY: &str = r"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\
 const LSA_KEY: &str = r"SYSTEM\CurrentControlSet\Control\Lsa";
 const DEFENDER_NS: &str = r"root\Microsoft\Windows\Defender";
 const DEVICE_GUARD_NS: &str = r"root\Microsoft\Windows\DeviceGuard";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SecView {
-    Home,
-    Threats,
-    Firewall,
-    AppBrowser,
-    Device,
-    History,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CardTarget {
-    View(SecView),
-    Uri(&'static str),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Badge {
-    None,
-    Ok,
-    Warn,
-}
-
-#[derive(PartialEq)]
-struct CardInfo {
-    title: String,
-    sub: String,
-    badge: Badge,
-    target: CardTarget,
-}
 
 #[derive(Debug, Clone, Default)]
 struct DefState {
@@ -108,44 +74,6 @@ enum SecOp {
     RemoveExclusion(String),
 }
 
-pub(super) fn is_home() -> bool {
-    VIEW.get() == SecView::Home
-}
-
-pub(super) fn close_view() {
-    VIEW.set(SecView::Home);
-}
-
-pub(super) fn page_title() -> String {
-    title_of(VIEW.get())
-}
-
-const VIEWS: [SecView; 5] = [SecView::Threats, SecView::Firewall, SecView::AppBrowser, SecView::Device, SecView::History];
-
-/// The titles of the sub-pages, for the search.
-pub(super) fn view_titles() -> Vec<String> {
-    VIEWS.into_iter().map(title_of).collect()
-}
-
-/// Opens the sub-page with this title (none has an empty one: the cards stay).
-pub(super) fn open_view(title: &str) {
-    if let Some(v) = VIEWS.into_iter().find(|&v| title_of(v) == title) {
-        VIEW.set(v);
-    }
-}
-
-fn title_of(view: SecView) -> String {
-    match view {
-        SecView::Home => tr!("rust_settings.security_at_a_glance").into(),
-        SecView::Threats => tr!("rust_settings.virus_threat_protection").into(),
-        SecView::Firewall => tr!("rust_settings.firewall_network_protection").into(),
-        SecView::AppBrowser => tr!("rust_settings.app_browser_control").into(),
-        SecView::Device => tr!("rust_settings.device_security").into(),
-        SecView::History => tr!("rust_settings.protection_history").into(),
-    }
-}
-
-
 /// The next look at the page reads Defender state and threat history again.
 pub(super) fn forget() {
     *THREATS.lock().unwrap() = None;
@@ -153,27 +81,23 @@ pub(super) fn forget() {
 }
 
 
-mod cards;
 mod defender;
-mod icons;
 mod ops;
-mod paint;
 mod rows;
 mod status;
-mod title_fit;
+mod views;
 mod wmi;
 
-pub(super) use cards::{all_good, cards_hold, card_at, card_count, card_rect, click_card, home_max_scroll, stale};
+pub(super) use views::{SecView, close_view, glyph, is_home, open_view, show, trail, view_titles};
 pub(super) use defender::{add_exclusion, defender, open_uri, remove_exclusion, restore, toggle, toggle_defender};
 pub(super) use ops::run_cli;
-pub(super) use paint::{paint_home, subtitle};
-pub(super) use rows::{on_label, rows};
+pub(super) use rows::rows;
 pub(super) use status::{edge_smartscreen_on, pua_on};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::cards::*;
+    use super::views::*;
     use super::defender::*;
     use super::ops::*;
 
@@ -263,29 +187,6 @@ mod tests {
         assert_ne!(one, two);
         assert!(one.contains('1') && !one.contains("(s)"));
         assert!(two.contains('2') && !two.contains("(s)"));
-    }
-
-    #[test]
-    fn cards_stay_in_the_content_column_and_are_hit_where_they_are_drawn() {
-        for (w, cols) in [(680, 2), (940, 3), (1200, 4)] {
-            for dpi in [96, 120, 144, 192] {
-                let (cw, ch) = (w * dpi / 96, 620 * dpi / 96);
-                let (cl, cr) = col(cw, dpi);
-                let rects: Vec<RECT> = (0..8).map(|i| card_rect(i, cw, dpi, 0)).collect();
-                assert_eq!(rects.iter().filter(|r| r.top == rects[0].top).count(), cols, "at {w}");
-                for (i, a) in rects.iter().enumerate() {
-                    assert!(a.left >= cl && a.right <= cr && a.top >= HEAD * dpi / 96 && a.bottom > a.top, "card {i} off the column at {w}, dpi {dpi}");
-                    for b in &rects[i + 1..] {
-                        let disjoint = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
-                        assert!(disjoint, "cards overlapped at {w}, dpi {dpi}");
-                    }
-                    assert_eq!(card_at(cw, dpi, 0, (a.left + a.right) / 2, (a.top + a.bottom) / 2), Some(i));
-                }
-                assert_eq!(card_at(cw, dpi, 0, SIDE * dpi / 96 - 4, rects[0].top + 10), None);
-                assert_eq!(card_at(cw, dpi, 0, rects[0].left + 10, 40), None);
-                assert_eq!(home_max_scroll(cw, ch, dpi) > 0, cols < 4);
-            }
-        }
     }
 
     #[test]

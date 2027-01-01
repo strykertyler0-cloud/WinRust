@@ -9,6 +9,30 @@ pub(super) const START_WHEEL_STEP_PX: i32 = 60;
 thread_local! {
     static START_WHEEL_REM: Cell<i32> = const { Cell::new(0) };
     static START_WHEEL_ACC: Cell<i32> = const { Cell::new(0) };
+    static GLIDE: Cell<Option<Glide>> = const { Cell::new(None) };
+}
+
+/// A turn of the mouse wheel on its way: where the list goes, where the last frame left it, and when that was.
+#[derive(Clone, Copy)]
+struct Glide { to: i32, at: i32, seen: std::time::Instant }
+
+/// The place after `ms` more: two thirds of the way in 60 ms, and at the end for good once a pixel is left.
+fn glide_step(at: i32, to: i32, ms: f32) -> i32 {
+    let left = (to - at) as f32 * (-ms / 55.0).exp();
+    if left.abs() < 1.0 { to } else { to - left.trunc() as i32 }
+}
+
+/// Before Start is painted: moves its list on. Anything else that scrolled meanwhile (a key, a letter, the bar) wins.
+pub(super) fn glide_start() {
+    let Some(g) = GLIDE.take() else { return };
+    if SCROLL_Y.get() != g.at { return; }
+    let now = std::time::Instant::now();
+    let at = glide_step(g.at, g.to, now.saturating_duration_since(g.seen).as_secs_f32() * 1000.0);
+    SCROLL_Y.set(at);
+    if at != g.to {
+        GLIDE.set(Some(Glide { at, seen: now, ..g }));
+        BUSY.set(true);
+    }
 }
 
 /// Resets Start's fractional wheel accumulators so sub-detent remainders never leak across sessions or views.
@@ -130,10 +154,17 @@ pub(super) unsafe fn wheel_start(hw: HWND, delta: i16) {
             return;
         }
         let max_y = max_scroll_y(start_layout(phone::content_w(size(Kind::Start).0)).content_h);
-        let cur = SCROLL_Y.get();
+        let going = GLIDE.get().filter(|g| g.at == SCROLL_Y.get());
+        let cur = going.map_or(SCROLL_Y.get(), |g| g.to);
         let next = apply_scroll_y(cur, px, max_y);
         if next != cur {
-            SCROLL_Y.set(next);
+            if i32::from(delta) % WHEEL_UNIT == 0 && winrust_common::motion::enabled() {
+                // whole notches of a mouse wheel glide; a touchpad sends its own small steps
+                GLIDE.set(Some(Glide { to: next, at: SCROLL_Y.get(), seen: going.map_or_else(std::time::Instant::now, |g| g.seen) }));
+            } else {
+                GLIDE.set(None);
+                SCROLL_Y.set(next);
+            }
             clear_tile_glide();
             InvalidateRect(hw, null(), 0);
         }
@@ -143,6 +174,22 @@ pub(super) unsafe fn wheel_start(hw: HWND, delta: i16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_glide_ends_exactly_where_the_wheel_sent_it() {
+        for (from, to) in [(0, 60), (600, 0), (10, 11), (5, 5)] {
+            let (mut at, mut frames) = (from, 0);
+            while at != to {
+                let next = glide_step(at, to, 7.0);
+                assert!((to - next).abs() < (to - at).abs() || next == at, "{at} -> {next}");
+                at = if next == at { glide_step(at, to, 14.0) } else { next };
+                frames += 1;
+                assert!(frames < 80, "{from} -> {to} hangs at {at}");
+            }
+        }
+        assert_eq!(glide_step(0, 100, 0.0), 0);
+        assert_eq!(glide_step(0, 100, 10_000.0), 100);
+    }
 
     #[test]
     fn pixel_scroll_standard_mouse_detents() {

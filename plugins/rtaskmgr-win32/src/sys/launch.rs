@@ -270,6 +270,21 @@ pub fn run_unelevated(donors: &[u32], cmdline: &str) -> bool {
     false
 }
 
+/// Whether the disk cleaner in `dir` still holds files it took out of the way (its list per drive is not empty).
+fn cleaner_holds_files(dir: &std::path::Path) -> bool {
+    ('a'..='z').any(|d| std::fs::metadata(dir.join(format!("quarantine-{d}.tsv"))).is_ok_and(|m| m.len() > 0))
+}
+
+/// Lets the disk cleaner delete what it has held for 30 days: quietly, and only if it holds anything at all.
+pub fn empty_old_quarantine() {
+    use std::os::windows::process::CommandExt;
+    use winapi::um::winbase::{CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS};
+    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf)) else { return };
+    if is_admin() && cleaner_holds_files(&dir) {
+        let _ = std::process::Command::new(dir.join("rs-du.exe")).arg("--purge-old").creation_flags(CREATE_NO_WINDOW | IDLE_PRIORITY_CLASS).spawn();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,5 +312,18 @@ mod tests {
         let path = std::env::var("PATH").unwrap();
         assert_eq!(expand("a %PATH% b"), format!("a {path} b"));
         assert_eq!(expand("50% %no such one% %%"), "50% %no such one% %%");
+    }
+
+    #[test]
+    fn the_cleaner_is_only_asked_when_it_holds_files() {
+        let dir = std::env::temp_dir().join(format!("winrust-quarantine-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!super::cleaner_holds_files(&dir));
+        std::fs::write(dir.join("quarantine-c.tsv"), "").unwrap();
+        assert!(!super::cleaner_holds_files(&dir));
+        std::fs::write(dir.join("quarantine-d.tsv"), "1\tD:\\a\tD:\\b\n").unwrap();
+        let held = super::cleaner_holds_files(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(held);
     }
 }

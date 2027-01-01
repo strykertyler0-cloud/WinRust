@@ -223,11 +223,10 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
             v.extend(start_bar::strip(content_h).map(|rc| (rc, Act::StartScroll))); // over the rows, under an open card or menu
             if !crate::start_win7() {
                 let cw = if crate::mac() { w } else { phone::content_w(w) };
-                if store_on() {
-                    v.push((r(20, start_top(), cw - 20, start_top() + 52), Act::Store));
-                }
                 if crate::mac() {
                     v.push((r(12, h - 54, (cw - 16 - power_order().len() as i32 * 44 - 12).min(12 + 220), h - 10), Act::Settings("ms-settings:yourinfo"))); // who is signed in
+                } else if !asks_power() {
+                    v.push((account_button(h, cw - MARGIN - 40), Act::Settings("ms-settings:yourinfo")));
                 }
                 if links_on() {
                     let top = fav_y() + fav_h() + LINK_PAD;
@@ -256,6 +255,7 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
                         }
                     }
             }
+            if !crate::start_win7() && !crate::start_mac() { v.extend(power_menu_rects(phone::content_w(w), h)); }
             if phone::panel_on() {
                 v.push((phone::send_rect(w, h), Act::PhoneSend));
                 v.push((phone::photos_rect(w, h), Act::PhonePhotos));

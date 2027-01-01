@@ -103,10 +103,7 @@ pub(crate) struct St {
     pub(crate) programs: Vec<String>,  // what Run can start by name (PATH, App Paths): read when Run mode opens
     pub(crate) folder: run::Folder,    // the entries of the folder typed last into Run
     pub(crate) folder_asked: String,   // the folder being read, or read last
-    pub(crate) mods: Vec<winrust_common::mods::Mod>, // the user's mods, re-read on every open
     pub(crate) pins: Vec<String>,      // results pinned to the top of search (right-click menu), re-read on every open
-    pub(crate) mod_keys: Vec<String>,  // command of each registered mod hotkey (hotkey id = MOD_KEY0 + index)
-    pub(crate) scripts: Vec<(std::path::PathBuf, std::time::SystemTime, Option<std::sync::Arc<script::Script>>)>, // loaded script mods (None: failed)
     pub(crate) ime: Option<(i32, i32, i32)>, // (caret x, composition y, candidate y) for the TSF fallback, see `place_ime`
 }
 /// A slower answer than this does not act on the Enter: the user may have given up on it.

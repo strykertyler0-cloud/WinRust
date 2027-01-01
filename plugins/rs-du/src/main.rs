@@ -2,7 +2,7 @@
 // rs-du [X:] --clean --ask       numbered list by risk, asks what to clean, waits for Enter at the end (used by the topbar menu)
 // rs-du [X:] --clean [--apply [--all|--safe]]   list (or delete: default = green+yellow, --all = everything, --safe = green only)
 // rs-du [X:] --restore | --purge   bring quarantined files back | empty the quarantine now
-// rs-du [X:] --purge-old   delete what has been quarantined for 30 days (run by WinRust's hourly task)
+// rs-du [X:] --purge-old   delete what has been quarantined for 30 days (the task manager runs it when it starts)
 #[macro_use]
 extern crate winrust_common;
 mod clean;

@@ -102,10 +102,6 @@ Windows 搜尋是可選項：在精簡過的 Windows 上（例如已移除 Windo
 
 如果 UAC 要求的是**另一個管理員**的密碼，那麼依使用者儲存的設定（啟動項、排程工作、PowerShell 設定檔、搜尋權限）仍然寫到目前登入的使用者名稱下，而不是你輸入密碼的管理員帳戶。安裝程式判斷不出目前使用者時，會在改動任何東西之前停下。
 
-**自動更新：** 首次安裝後，排程工作 `WinRust-update`（以 SYSTEM 執行，不彈 UAC）會在開機時及連線後每小時檢查最新版本（並在背景觸發 `rs-du` 的 30 天隔離區清理）。它下載新的 `WinRust.exe`（以及版本單獨附帶的程式），以專案金鑰簽署的清單逐一驗證檔案（遭竄改或未簽署的版本會被拒絕）；然後新的 `WinRust.exe` 會替換與其內建版本不同的已安裝程式。只替換已經安裝過的檔案。正在執行的程式會在下次啟動（重新登入或重新開機）時更新至新版本。使用計量付費連線（例如手機熱點）時，會先詢問再下載新版本。日誌：`%ProgramData%\plugin-launcher\install.log`（`autoupdate:` 開頭的行）。若要停用，請在「工作排程器」裡停用 `WinRust-update` 任務；**全部移除**會刪除這個任務。
-
-**最新合併組建：** 每次推送至 `main` 都會在 **Actions → `build`** 上傳 **`WinRust`**（x64）與 **`WinRust-arm64`** 產物，方便在正式版前測試已合併的修正。您也可以在 **WinRust 設定 → WinRust 更新** 或 **WinRust Updater** 中開啟 **接收開發者建置**（預設關閉）。更新檢查以匿名方式進行。開啟自動更新並關閉「僅通知」後，WinRust 會自動安裝簽章驗證通過的組建。未簽署的 Actions 組建透過 Git Credential Manager 以一般使用者權限下載，每次安裝都需要確認。關閉時可選擇還原已簽章的穩定版或等待下一個穩定版發行。
-
 **手動更新：** 從 releases 頁面下載新的 `WinRust.exe`，以系統管理員身分執行，選要更新或安裝的元件。更新時已安裝的 `rust-explorer` 預設保持勾選。你的設定和儲存下來的 Windows 原始設定值都會保留。
 
 安裝程式開啟時是英文。右上角是語言下拉式選單（English、Русский、日本語、Português (Brasil)、簡體中文、Čeština、Español、Deutsch、Français、Türkçe、繁體中文（台灣）、한국어、Українська、العربية、Polski（沒有譯文的文字顯示英文）），工作列的齒輪裡也有相同的清單（**工作列設定 → 語言**），rust-settings 的「個人化」頁裡同樣可以切換（**介面語言**）。目前選取的語言會儲存在 `%ProgramData%\WinRust\lang.txt`（`en`、`ru`、`ja`、`pt`、`zh`、`cs`、`es`、`de`、`fr`、`tr`、`zh-TW`、`ko`、`uk`、`ar`）：所有正在執行的 WinRust 程式都會在一秒內切換，無需重啟（視窗開啟時才產生的部分文字（例如功能表或欄標題），會在下次開啟時換成新語言）。
@@ -122,7 +118,6 @@ Windows 搜尋是可選項：在精簡過的 Windows 上（例如已移除 Windo
 
 如何核對下載的檔案：
 
-- `Get-FileHash WinRust.exe` 的結果應與同一版本 `manifest.txt` 中的雜湊一致（該檔案由專案金鑰簽名，自動更新也校驗它）；
 - 全部原始碼都在本倉庫中，CI 會對每次推送進行建置和測試。
 
 如果安裝程式提示某個檔案被刪除，那是防毒軟體所為：請從隔離區還原，並向廠商報告誤報（大多數廠商都有網頁表單）。
@@ -143,7 +138,7 @@ Windows 搜尋是可選項：在精簡過的 Windows 上（例如已移除 Windo
 <summary><b>rust-search</b> · 覆蓋全部 NTFS 磁碟機的檔案搜尋，Alt+Space</summary>
 <br>
 
-配合 topbar 時 Win+R 開啟它的「執行」模式：歷史記錄、資料夾補全（Tab）、Ctrl+Shift+Enter 以系統管理員身分執行。Win+S 開啟搜尋，Win+Q 關閉目前視窗（可自訂）。檔案結果上方有即時結果：計算機（`2+2*2`，Enter 複製）、按名稱開啟 Windows 工具和設定、`kill <名稱>` 結束程式、你的模組裡的命令。**模組商店**固定在開始功能表頂部（或輸入 `mods`）：用 WinRust 模組語言寫的社群模組（快速鍵、搜尋命令、計時器、對視窗／電池／剪貼簿事件的回應、工作列小工具、文字擴充功能；在沙盒中執行，安裝前顯示所需權限），經審核並簽署的標有 **✓ 已稽核**（[製作自己的模組](mods/README.md)）。要把資料夾排除在結果之外，請在 `%APPDATA%\WinRust\search-exclude.txt` 中每行填寫一項：`D:\Builds`（該資料夾及其內容）、`W:`（整個磁碟機）或 `node_modules`（任意位置的同名檔案或資料夾）；下次搜尋即生效。要停止索引某個磁碟機，請在工作排程器（管理員）中停用對應的 `rs-search-<磁碟機代號>` 任務：重新安裝和更新會保持其停用狀態。搜尋檔案內容：`text:phrase *.rs C:\folder`（可省略副檔名和資料夾；預設會搜尋使用者設定資料夾）。讀取純文字、PDF 和 Office 文件，優先處理最近修改的檔案。沒有背景索引：首次搜尋需要讀取檔案，可能耗時幾分鐘（防毒軟體會在開啟時逐個掃描），之後只需幾秒鐘。記錄的內容儲存在 `%LOCALAPPDATA%\rs-search\content.bin`（幾十萬個檔案約佔幾百 MB）。
+配合 topbar 時 Win+R 開啟它的「執行」模式：歷史記錄、資料夾補全（Tab）、Ctrl+Shift+Enter 以系統管理員身分執行。Win+S 開啟搜尋，Win+Q 關閉目前視窗（可自訂）。檔案結果上方有即時結果：計算機（`2+2*2`，Enter 複製）、按名稱開啟 Windows 工具和設定、`kill <名稱>` 結束程式。要把資料夾排除在結果之外，請在 `%APPDATA%\WinRust\search-exclude.txt` 中每行填寫一項：`D:\Builds`（該資料夾及其內容）、`W:`（整個磁碟機）或 `node_modules`（任意位置的同名檔案或資料夾）；下次搜尋即生效。要停止索引某個磁碟機，請在工作排程器（管理員）中停用對應的 `rs-search-<磁碟機代號>` 任務：重新安裝和更新會保持其停用狀態。搜尋檔案內容：`text:phrase *.rs C:\folder`（可省略副檔名和資料夾；預設會搜尋使用者設定資料夾）。讀取純文字、PDF 和 Office 文件，優先處理最近修改的檔案。沒有背景索引：首次搜尋需要讀取檔案，可能耗時幾分鐘（防毒軟體會在開啟時逐個掃描），之後只需幾秒鐘。記錄的內容儲存在 `%LOCALAPPDATA%\rs-search\content.bin`（幾十萬個檔案約佔幾百 MB）。
 
 **對 Windows 的變更：** 關閉 Windows 搜尋服務、攔截 SearchHost.exe、隱藏工作列搜尋框
 
@@ -163,7 +158,7 @@ Windows 搜尋是可選項：在精簡過的 Windows 上（例如已移除 Windo
 
 沒有檔案總管時也會顯示通知；可隱藏搜尋、任務檢視和齒輪按鈕，另有寬搜尋框、文字大小設定和觸控鍵盤按鈕。新選項：圖示置中；每個顯示器的工作列只顯示該螢幕上的視窗；多個視窗按一下即可顯示預覽；PrtSc 擷取畫面區域；可停用 Alt+Tab 的滑鼠停留選取功能及商店橫幅。按一下通知可檢視全文，網路清單中有 VPN 按鈕。v0.8.7 起：拖曳視窗時預覽貼齊位置；沒有 Explorer 時也能用 Win+方向鍵；從任務檢視按鈕切換虛擬桌面；應用程式的跳躍清單；將檔案拖到應用程式按鈕上即可用該應用程式開啟；快速設定中的 VPN 磁貼和音量混音程式；按一下靈動島日期開啟日曆；鎖定、睡眠或關機前先確認；可選的資源回收筒按鈕和 GPU 小工具；通知區域圖示大小和間距。Win+Shift+S 開啟工具列：以截圖或影片方式擷取區域、視窗或全螢幕；Win+Shift+R 開始和結束錄製（含電腦音訊的 MP4，可另外加入麥克風，儲存在 `Videos\Screen Recordings`）。
 
-**對 Windows 的變更：** 隱藏 Windows 系統工作列。同時安裝 **reshell**（快速鍵：Win+Ctrl+1/2/3 和 Win+` 切換桌面（Win+1..9,0 / Win+Shift+1..9,0 開啟工作列上的應用程式按鈕）、Win+D 顯示桌面、Win+I 開啟設定、Win+E 開啟檔案管理員；工作列停止回應時，它會協助重新顯示 Windows 工作列）、**rs-du**，以及 PowerShell 設定檔中的一段設定（`zoxide`、`grep`=rg、`ll`=eza、`cat`=bat；未安裝時不執行任何動作）。同時安裝 **rust-settings** 時，**工作列設定** 會開啟 WinRust 設定中的 **Topbar** 頁面（8 卡片配置、即時預覽、原生工作列選單編輯器，以及時鐘與音量圖示顯示開關）。未安裝 **rust-settings** 時，齒輪（或工作列右鍵選單中的**工作列設定**）會開啟獨立設定視窗，左側為分類：主題與色彩（樣式、工作列與 WinRust 視窗的自訂色彩、工作列不透明度）、已儲存的外觀（儲存並切換自訂外觀）、位置與大小（底部／頂部／左側／右側、自動隱藏，以及工作列、圖示和文字的大小）、工作列按鈕（置中或如 Windows 10 般靠左、將開始按鈕放在最左側、選擇要顯示的按鈕）、視窗與通知（貼齊、平鋪、多螢幕工作列、Alt+Tab）、語言和重設；變更會立即生效，也可以用鍵盤操作（方向鍵、Enter、Tab、Esc）。應用程式按鈕可拖曳調整順序。另外：開始功能表會依其中的資料夾將應用程式分組（已釘選的應用程式在上方，其餘仍會列出）；啟用寬搜尋框後可直接輸入，結果會在其上方開啟；內建 CPU 和記憶體小工具；每個外接顯示器的工作列可以顯示各自選定的通知區域圖示；拖曳視窗時按一下滑鼠中鍵可將視窗移到下一個顯示器。也會安裝 [View Bar Spotify](plugins/view-bar-spotify/README.md)，在工作列上顯示正在播放的歌曲（`viewbar` 開啟，`viewbar off` 關閉）。
+**對 Windows 的變更：** 隱藏 Windows 系統工作列。同時安裝 **reshell**（快速鍵：Win+Ctrl+1/2/3 和 Win+` 切換桌面（Win+1..9,0 / Win+Shift+1..9,0 開啟工作列上的應用程式按鈕）、Win+D 顯示桌面、Win+I 開啟設定、Win+E 開啟檔案管理員；工作列停止回應時，它會協助重新顯示 Windows 工作列）、**rs-du**，以及 PowerShell 設定檔中的一段設定（`zoxide`、`grep`=rg、`ll`=eza、`cat`=bat；未安裝時不執行任何動作）。同時安裝 **rust-settings** 時，**工作列設定** 會開啟 WinRust 設定中的 **Topbar** 頁面（8 卡片配置、即時預覽、原生工作列選單編輯器，以及時鐘與音量圖示顯示開關）。未安裝 **rust-settings** 時，齒輪（或工作列右鍵選單中的**工作列設定**）會開啟獨立設定視窗，左側為分類：主題與色彩（樣式、工作列與 WinRust 視窗的自訂色彩、工作列不透明度）、已儲存的外觀（儲存並切換自訂外觀）、位置與大小（底部／頂部／左側／右側、自動隱藏，以及工作列、圖示和文字的大小）、工作列按鈕（置中或如 Windows 10 般靠左、將開始按鈕放在最左側、選擇要顯示的按鈕）、視窗與通知（貼齊、平鋪、多螢幕工作列、Alt+Tab）、語言和重設；變更會立即生效，也可以用鍵盤操作（方向鍵、Enter、Tab、Esc）。應用程式按鈕可拖曳調整順序。另外：開始功能表會依其中的資料夾將應用程式分組（已釘選的應用程式在上方，其餘仍會列出）；啟用寬搜尋框後可直接輸入，結果會在其上方開啟；內建 CPU 和記憶體小工具；每個外接顯示器的工作列可以顯示各自選定的通知區域圖示；拖曳視窗時按一下滑鼠中鍵可將視窗移到下一個顯示器。
 
 </details>
 
@@ -403,7 +398,6 @@ flowchart LR
     search["rust-search"]
     launcher["rs-launcher"]
     oxid["oxid-settings"]
-    spotify["view-bar-spotify"]
   end
 
   subgraph tools["應用程式與工具"]
@@ -430,7 +424,6 @@ flowchart LR
   topbar --> reshell
   topbar --> rsdu
   topbar --> oxid
-  topbar --> spotify
   explorer --> rsshell
   search --> launcher
   taskmgr --> rsdu
@@ -487,7 +480,6 @@ plugin-launcher update <plugin>|all        (在 cargo target\release 建置中�
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes [--settings] (全部移除)
 plugin-launcher try [分鐘]               (從臨時資料夾試用工作列 15 分鐘，之後一切還原原樣)
-plugin-launcher autoupdate               (立刻檢查一次更新：WinRust-update 任務跑的就是它)
 ```
 
 只預覽安裝內容而不做任何更改：`plugin-launcher install <plugin>...|all --dry-run --json`。
@@ -505,10 +497,6 @@ plugin-launcher autoupdate               (立刻檢查一次更新：WinRust-upd
 2. 在 `payload.txt` 中加入一行。
 3. 寫 `src/install/<name>.rs`，裡面一對安裝/解除安裝函式（並在 `src/install/mod.rs` 中加入 `mod` 行）。改動任何東西之前先儲存原值，這樣解除安裝才能還原。
 4. 在 `PLUGINS`（`src/main.rs`）中加入一條。視窗、它的高度和命令列會自己帶上它。
-
-## WinRust Store
-
-WinRust 不會保留專案資料：每個專案都會附上自己的 `winrust.toml`、媒體檔案和下載項目；WinRust 只保留已核准專案的索引與檔案雜湊值。核准資料會綁定至特定 commit 和 SHA-256 雜湊（也包含圖片）。安裝僅套用到目前使用者，不需要系統管理員權限。完整規格請參閱 [`docs/store.md`](docs/store.md)，範例 manifest 請參閱 [`docs/examples/winrust.toml`](docs/examples/winrust.toml)。
 
 ## 授權條款
 

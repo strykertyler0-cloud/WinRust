@@ -144,7 +144,7 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
     let area = caret::field(s, w, top);
     let shown = String::from_utf16_lossy(&v.text);
     if v.text.is_empty() {
-        let hint = if v.run { winrust_common::tr!("rust_search.type_a_program_folder_document") } else { winrust_common::tr!("rust_search.files_apps_commands_mods_opens") };
+        let hint = if v.run { winrust_common::tr!("rust_search.type_a_program_folder_document") } else { winrust_common::tr!("rust_search.files_apps_commands") };
         text(dc, v.fonts[F_INPUT], c_faint(), area, hint, DT_SINGLELINE | DT_VCENTER);
     } else {
         let widths = editor::positions(dc, v.fonts[F_INPUT], &v.text);

@@ -79,6 +79,7 @@ impl Fx {
         self.previews[slot] = next;
         next
     }
+    #[cfg(test)]
     pub(super) fn ready(&mut self) { self.ready = true; }
     /// How far the view has come in, 0..1 (linear).
     pub(super) fn appear(&mut self) -> f32 {

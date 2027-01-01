@@ -26,7 +26,6 @@ pub mod calm;
 pub mod crash;
 pub mod desktop;
 pub mod deskicons;
-pub mod dev_updates;
 pub mod dialog;
 pub mod dpi;
 #[cfg(feature = "dwrite")]
@@ -37,6 +36,7 @@ pub mod eco;
 pub mod edits;
 pub mod fg;
 pub mod files;
+pub mod hash;
 pub mod icons;
 pub mod install;
 pub mod ipv4_backup;
@@ -46,7 +46,6 @@ pub mod live_wallpaper;
 pub mod mem;
 pub mod mft;
 pub use mft::{read as mft_read, runs as mft_runs};
-pub mod mods;
 pub mod numbers;
 pub mod frames;
 pub mod hdr;
@@ -79,7 +78,6 @@ pub mod shortcuts;
 pub mod startmenu;
 pub mod startup;
 pub mod storage;
-pub mod store;
 pub mod style;
 pub mod tables;
 pub mod terminal;
@@ -176,11 +174,18 @@ pub fn open_recycle_bin(address: &str) -> bool {
     is_recycle_bin_address(address) && replacement_file_manager().is_some_and(|exe| launch::executable_args(&exe, &[RECYCLE_BIN]))
 }
 
+/// The language of unit tests: Russian, or that of WINRUST_TEST_LANG for a test that draws pictures to look at.
+#[doc(hidden)]
+pub fn test_lang() -> Lang {
+    static LANG: std::sync::OnceLock<Lang> = std::sync::OnceLock::new();
+    *LANG.get_or_init(|| std::env::var("WINRUST_TEST_LANG").map_or(Lang::Ru, |l| Lang::parse(&l)))
+}
+
 /// `lang!()`: the current `Lang`. `cfg!(test)` is checked in the calling crate, so its unit tests keep their Russian expectations.
 #[macro_export]
 macro_rules! lang {
     () => {
-        if cfg!(test) { $crate::Lang::Ru } else { $crate::lang() }
+        if cfg!(test) { $crate::test_lang() } else { $crate::lang() }
     };
 }
 
@@ -382,12 +387,10 @@ mod tests {
         assert_eq!(super::install::self_exe(), real_pf_path.join(r"WinRust\WinRust.exe"));
         assert_eq!(super::install::version_file(), real_pf_path.join(r"WinRust\version.txt"));
         assert_eq!(super::install::settings_exe(), real_pf_path.join(r"rust-settings\rust-settings.exe"));
-        assert_eq!(super::install::update_state_file(), real_pd_path.join(r"WinRust\update-state.txt"));
         assert_eq!(
             super::install::component_exe_paths("rust-settings"),
             vec![real_pf_path.join(r"rust-settings\rust-settings.exe"), real_pf_path.join(r"rust-settings\rs-wallpaper.exe")]
         );
-        assert_eq!(super::install::installed_components(), super::install::installed_components_in(&real_pf_path));
         assert_eq!(super::style::data_dir(), Some(real_pd_path.join("WinRust")));
         assert_eq!(super::style::data_file("style.txt"), Some(real_pd_path.join(r"WinRust\style.txt")));
         assert_eq!(super::mem::auto_file(), Some(real_pd_path.join(r"WinRust\autopurge.txt")));

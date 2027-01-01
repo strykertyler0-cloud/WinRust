@@ -47,8 +47,6 @@ pub struct GlassCfg {
     pub recent: u8,
     /// The places and tools listed at the right of Start: one bit per entry of `START_LINKS` (0: no such list).
     pub links: u32,
-    /// The mod store's row at the top of Start.
-    pub store: bool,
     /// How often the glass looks at what is behind it while a window lies under the dock, seconds (1 to 10);
     /// 0: only when a window comes, goes or moves there. Each new look is blended in (see topbar's fade.rs).
     pub look: u8,
@@ -94,7 +92,7 @@ pub fn start_links(mask: u32) -> Vec<usize> {
     (0..START_LINKS.len()).filter(|i| mask & (1 << i) != 0).collect()
 }
 
-pub const GLASS_DEFAULT: GlassCfg = GlassCfg { liquid: true, tint: 35, clarity: 35, appearance: 2, search: 1, taskview: true, bell: true, fill: false, float: false, shelf: true, icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false, font: 0, round: 60, recent: 6, links: START_LINKS_DEFAULT, store: false, look: 2, mostused: true, kbd: 0 };
+pub const GLASS_DEFAULT: GlassCfg = GlassCfg { liquid: true, tint: 35, clarity: 35, appearance: 2, search: 1, taskview: true, bell: true, fill: false, float: false, shelf: true, icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false, font: 0, round: 60, recent: 6, links: START_LINKS_DEFAULT, look: 2, mostused: true, kbd: 0 };
 
 /// The sizes the settings offer for the dock's app icons and for its height, logical px: XS to XL.
 pub const DOCK_ICONS: [u8; 5] = [24, 28, 32, 35, 38];
@@ -178,7 +176,6 @@ pub(super) fn parse_glass_over(mut c: GlassCfg, text: &str) -> GlassCfg {
             "round" => c.round = pct,
             "recent" => c.recent = n.min(12) as u8,
             "links" => c.links = n & ((1 << START_LINKS.len()) - 1),
-            "store" => c.store = n != 0,
             "look" => c.look = n.min(10) as u8,
             "mostused" => c.mostused = n != 0,
             "kbd" => c.kbd = n.min(2) as u8,
@@ -190,8 +187,8 @@ pub(super) fn parse_glass_over(mut c: GlassCfg, text: &str) -> GlassCfg {
 
 pub fn glass_text(c: &GlassCfg) -> String {
     format!(
-        "liquid={}\ntint={}\nclarity={}\nappearance={}\nsearch={}\ntaskview={}\nbell={}\nfill={}\nfloat={}\nshelf={}\nicon={}\ndock={}\nfavorites={}\nrows={}\ndots={}\nseconds={}\nfont={}\nround={}\nrecent={}\nlinks={}\nstore={}\nlook={}\nmostused={}\nkbd={}\n",
-        c.liquid as u8, c.tint, c.clarity, c.appearance, c.search, c.taskview as u8, c.bell as u8, c.fill as u8, c.float as u8, c.shelf as u8, c.icon, c.dock, c.favorites as u8, c.rows, c.dots as u8, c.seconds as u8, c.font, c.round, c.recent, c.links, c.store as u8, c.look, c.mostused as u8, c.kbd
+        "liquid={}\ntint={}\nclarity={}\nappearance={}\nsearch={}\ntaskview={}\nbell={}\nfill={}\nfloat={}\nshelf={}\nicon={}\ndock={}\nfavorites={}\nrows={}\ndots={}\nseconds={}\nfont={}\nround={}\nrecent={}\nlinks={}\nlook={}\nmostused={}\nkbd={}\n",
+        c.liquid as u8, c.tint, c.clarity, c.appearance, c.search, c.taskview as u8, c.bell as u8, c.fill as u8, c.float as u8, c.shelf as u8, c.icon, c.dock, c.favorites as u8, c.rows, c.dots as u8, c.seconds as u8, c.font, c.round, c.recent, c.links, c.look, c.mostused as u8, c.kbd
     )
 }
 

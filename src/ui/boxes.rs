@@ -78,11 +78,6 @@ pub(crate) fn wide_link_box() -> Box4 {
     [PAD, LINK_T, lang_box()[0] - 10.0, LINK_T + LINK_H]
 }
 
-/// "New version v0.6.0" after the version.
-pub(crate) fn update_box() -> Box4 {
-    [PAD + 130.0, UP_T, lang_box()[0] - 10.0, UP_T + LINK_H]
-}
-
 thread_local! { pub(crate) static SHOW_DEFAULT: Cell<Option<bool>> = const { Cell::new(None) }; } // computed once per job
 
 pub(crate) fn show_default_link() -> bool {

@@ -18,7 +18,7 @@ pub(crate) unsafe fn changed(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
             // The edit fields do not inherit the new font or follow the rescaled layout by themselves.
             let font = APP.with_borrow(|a| a.fonts[0]);
             let ed = APP.with_borrow(|a| a.edit);
-            for ctrl in [ed as HWND, GetDlgItem(hwnd, APP_SEARCH), GetDlgItem(hwnd, sidebar::NAV_SEARCH)] {
+            for ctrl in [ed as HWND, GetDlgItem(hwnd, APP_SEARCH), GetDlgItem(hwnd, searchbox::NAV_SEARCH)] {
                 if !ctrl.is_null() && IsWindow(ctrl) != 0 {
                     SendMessageW(ctrl, WM_SETFONT, font as WPARAM, 1);
                 }

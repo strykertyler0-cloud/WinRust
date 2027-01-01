@@ -238,11 +238,6 @@ impl Glass {
                             cfg.recent = [0, 4, 6, 8][pick];
                         });
                         ui.caption(if cfg.recent == 0 { tr!("oxid_settings.the_list_runs_from_a") } else { tr!("oxid_settings.apps_you_just_installed_lead") });
-                        ui.separator();
-                        SettingsRow::new(tr!("oxid_settings.mod_store")).icon(Icon::Download, Color::PURPLE).show(ui, |ui| {
-                            ui.add(Toggle::new(&mut cfg.store));
-                        });
-                        ui.caption(tr!("oxid_settings.a_row_for_winrust_s"));
                     });
                     section(ui, tr!("oxid_settings.side_list"), |ui| {
                         ui.spacing = 4.0;

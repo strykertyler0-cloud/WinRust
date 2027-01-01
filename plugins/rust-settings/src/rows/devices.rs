@@ -104,15 +104,17 @@ fn push_connection_rows(rows: &mut Vec<Row>, adapters: &[net::Adapter], networks
     }
 }
 
-/// Adapters with their addresses, Wi-Fi on/off, the visible networks, then the system pages for VPN and proxy.
-pub(crate) fn network_rows() -> Vec<Row> {
-    let Some(data) = netdata::get() else {
-        return vec![Row::Header(tr!("rust_settings.loading").into())];
-    };
-    let portal = if wifi_offline(&data.adapters, &data.networks) { winrust_common::portal::current() } else { None };
+
+fn loading() -> Vec<Row> { vec![Row::Header(tr!("rust_settings.loading").into())] }
+
+/// The page "Advanced network settings": the adapters with their addresses, then IP and DNS of the chosen one.
+pub(crate) fn adapter_rows() -> Vec<Row> {
+    let Some(data) = netdata::get() else { return loading() };
     let mut rows = vec![];
     let adapters = data.adapters;
-    if !adapters.is_empty() {
+    if adapters.is_empty() {
+        rows.push(Row::Info(tr!("rust_settings.adapter").into(), tr!("rust_settings.no_network_adapter_available").into()));
+    } else {
         rows.push(Row::Header(tr!("rust_settings.connections").into()));
         push_connection_rows(&mut rows, &adapters, &data.networks);
     }
@@ -131,21 +133,33 @@ pub(crate) fn network_rows() -> Vec<Row> {
         rows.push(Row::Hint(Box::new(preset_row), hint));
         rows.push(Row::Cycle(tr!("rust_settings.dns_addresses").into(), net::dns::addresses_text, Op::DnsCustom));
     }
+    rows
+}
+
+pub(crate) fn wifi_rows() -> Vec<Row> {
+    let Some(data) = netdata::get() else { return loading() };
+    let portal = if wifi_offline(&data.adapters, &data.networks) { winrust_common::portal::current() } else { None };
+    let mut rows = vec![];
     let radio = data.radio;
     RADIO.set(radio);
-    if let Some((_, hw)) = radio {
-        rows.push(Row::Header("Wi-Fi".into()));
-        let label = if hw { "Wi-Fi".into() } else { tr!("rust_settings.wi_fi_is_off_by_the_hardware_switch").into() };
-        rows.push(Row::Switch(label, radio_on, Op::Radio));
-        push_wifi_rows(&mut rows, data.networks, portal.is_some());
-        if wifi::DENIED.load(std::sync::atomic::Ordering::Relaxed) {
-            rows.push(Row::Info(tr!("rust_settings.windows_hides_the_networks").into(), tr!("rust_settings.turn_on_location_for_desktop_apps").into()));
-        }
-        if radio.is_some_and(|r| r.0 && r.1) {
-            rows.push(Row::Cycle(tr!("rust_settings.other_network").into(), String::new, Op::Hidden));
-        }
+    let Some((_, hw)) = radio else {
+        return vec![Row::Info("Wi-Fi".into(), tr!("rust_settings.no_adapter").into())];
+    };
+    let label = if hw { "Wi-Fi".into() } else { tr!("rust_settings.wi_fi_is_off_by_the_hardware_switch").into() };
+    rows.push(Row::Switch(label, radio_on, Op::Radio));
+    if !data.networks.is_empty() { rows.push(Row::Header(tr!("rust_settings.available_networks").into())); }
+    push_wifi_rows(&mut rows, data.networks, portal.is_some());
+    if wifi::DENIED.load(std::sync::atomic::Ordering::Relaxed) {
+        rows.push(Row::Info(tr!("rust_settings.windows_hides_the_networks").into(), tr!("rust_settings.turn_on_location_for_desktop_apps").into()));
     }
-    rows.push(Row::Header(tr!("rust_settings.mobile_hotspot").into()));
+    if radio.is_some_and(|r| r.0 && r.1) {
+        rows.push(Row::Item(tr!("rust_settings.other_network").into(), String::new(), Cmd::HiddenWifi));
+    }
+    rows
+}
+
+pub(crate) fn hotspot_rows() -> Vec<Row> {
+    let mut rows = vec![];
     let hs = hotspot::state();
     let label = if hs.on.is_some() { tr!("rust_settings.share_the_internet_over_wi_fi") } else { tr!("rust_settings.hotspot_no_internet_connection_to_share") };
     rows.push(Row::Switch(label.into(), hot_on, Op::Hot));
@@ -156,20 +170,29 @@ pub(crate) fn network_rows() -> Vec<Row> {
     if !hs.note.is_empty() {
         rows.push(Row::Info(tr!("rust_settings.last_error").into(), hs.note));
     }
-    rows.push(Row::Header("VPN".into()));
-    let vpns = data.vpns;
-    if vpns.is_empty() {
+    rows
+}
+
+pub(crate) fn vpn_rows() -> Vec<Row> {
+    let Some(data) = netdata::get() else { return loading() };
+    let mut rows = vec![];
+    if data.vpns.is_empty() {
         rows.push(Row::Info(tr!("rust_settings.vpn_connections").into(), tr!("rust_settings.none_set_up").into()));
     }
-    for v in vpns {
+    for v in data.vpns {
         let state = if v.on { tr!("rust_settings.connected") } else { tr!("rust_settings.disconnected") };
         rows.push(Row::Item(v.name.clone(), state.into(), Cmd::Vpn(v)));
     }
-    rows.push(Row::Header(tr!("rust_settings.proxy").into()));
-    rows.push(hinted(toggle_row(tr!("rust_settings.use_a_proxy_server"), ext::INET, "ProxyEnable", 1, 0), tr!("rust_settings.routes_web_traffic_through_a_manual_prox")));
-    rows.push(Row::Cycle(tr!("rust_settings.proxy_address").into(), ext::proxy_text, Op::Proxy));
-    rows.push(hinted(Row::Cycle(tr!("rust_settings.setup_script_pac").into(), ext::pac_text, Op::Pac), tr!("rust_settings.url_of_a_script_that_chooses_a_proxy_per")));
+    rows.extend(super::category::outside(tr!("rust_settings.vpn_add"), tr!("rust_settings.vpn_add_2"), "ms-settings:network-vpn"));
     rows
+}
+
+pub(crate) fn proxy_rows() -> Vec<Row> {
+    vec![
+        hinted(toggle_row(tr!("rust_settings.use_a_proxy_server"), ext::INET, "ProxyEnable", 1, 0), tr!("rust_settings.routes_web_traffic_through_a_manual_prox")),
+        Row::Cycle(tr!("rust_settings.proxy_address").into(), ext::proxy_text, Op::Proxy),
+        hinted(Row::Cycle(tr!("rust_settings.setup_script_pac").into(), ext::pac_text, Op::Pac), tr!("rust_settings.url_of_a_script_that_chooses_a_proxy_per")),
+    ]
 }
 
 pub(crate) fn hinted(row: Row, hint: &str) -> Row { Row::Hint(Box::new(row), hint.into()) }
@@ -181,34 +204,38 @@ pub(crate) fn toggle_row(label: &str, key: &'static str, name: &'static str, on_
 pub(crate) fn display_rows() -> Vec<Row> {
     bright::probe_light_sensor(ping);
     // One read of the layout per refresh: each read enumerates every display device and its current mode.
-    display_rows_for(display::layout().len(), bright::has_light_sensor())
+    display_rows_for(display::layout().len(), bright::has_light_sensor(), hdr_on().is_some())
 }
 
-/// The Display page for `monitors` attached displays and `sensor` ambient light sensor presence.
-pub(super) fn display_rows_for(monitors: usize, sensor: Option<bool>) -> Vec<Row> {
+/// The Display page for `monitors` attached displays; what this display or PC cannot do (`sensor`: an ambient light sensor is there) is left out.
+pub(super) fn display_rows_for(monitors: usize, sensor: Option<bool>, hdr: bool) -> Vec<Row> {
     let head = |s: &str| Row::Header(s.into());
     let multi = monitors > 1;
-    let mut rows = vec![head(tr!("rust_settings.displays"))];
+    let mut rows = vec![];
     if multi {
         rows.extend((0..4).map(Row::Arrange));
+        rows.extend([
+            Row::Cycle(tr!("rust_settings.display_4").into(), monitor_text, Op::Monitor),
+            Row::Cycle(tr!("rust_settings.multiple_displays").into(), topo_text, Op::Topology),
+            Row::Cycle(tr!("rust_settings.main_display").into(), primary_text, Op::Primary),
+        ]);
     }
     rows.extend([
-        Row::Cycle(tr!("rust_settings.display_4").into(), monitor_text, Op::Monitor),
-        Row::Cycle(tr!("rust_settings.multiple_displays").into(), topo_text, Op::Topology),
-        Row::Cycle(tr!("rust_settings.main_display").into(), primary_text, Op::Primary),
         head(tr!("rust_settings.selected_display")),
         Row::Cycle(tr!("rust_settings.resolution").into(), res_text, Op::Res),
         hinted(Row::Cycle(tr!("rust_settings.refresh_rate").into(), hz_text, Op::Hz), tr!("rust_settings.higher_hz_makes_motion_smoother_but_uses")),
         Row::Cycle(tr!("rust_settings.scale").into(), scale_text, Op::Scale),
         Row::Cycle(tr!("rust_settings.orientation").into(), orient_text, Op::Orient),
-        hinted(Row::Switch(tr!("rust_settings.hdr").into(), hdr_on, Op::Hdr), tr!("rust_settings.wider_brightness_and_color_range_on_supp")),
     ]);
+    if hdr {
+        rows.push(hinted(Row::Switch(tr!("rust_settings.hdr").into(), hdr_on, Op::Hdr), tr!("rust_settings.wider_brightness_and_color_range_on_supp")));
+    }
     if bright::level().is_some() {
         rows.push(Row::Slider(brightness_text().into(), Dial::Bright, None));
     }
-    let adaptive = Row::Switch(tr!("rust_settings.adaptive_brightness").into(), adaptive_brightness_on, Op::AdaptiveBrightness);
-    let adaptive_hint = if sensor == Some(false) { tr!("rust_settings.no_ambient_light_sensor_detected") } else { tr!("rust_settings.adjusts_screen_brightness_automatically") };
-    rows.push(hinted(adaptive, adaptive_hint));
+    if sensor == Some(true) {
+        rows.push(hinted(Row::Switch(tr!("rust_settings.adaptive_brightness").into(), adaptive_brightness_on, Op::AdaptiveBrightness), tr!("rust_settings.adjusts_screen_brightness_automatically")));
+    }
     // the topbar's bar on a second display, or none there; the main display always keeps its own
     if multi && topbar_installed() {
         rows.push(Row::Switch(tr!("rust_settings.taskbar_on_this_display").into(), bar_here_on, Op::BarHere));
@@ -257,68 +284,54 @@ pub(crate) fn sound_rows() -> Vec<Row> {
 }
 
 fn push_advanced_sound_rows(rows: &mut Vec<Row>) {
-    rows.extend([
-        Row::Header(tr!("rust_settings.advanced").into()),
-        hinted(Row::Item(tr!("rust_settings.more_sound_settings").into(), "mmsys.cpl".into(), Cmd::ControlApplet("mmsys.cpl")), tr!("rust_settings.classic_sound_panel_device_properties_fo")),
-        hinted(Row::Item(tr!("rust_settings.windows_sound_settings").into(), String::new(), Cmd::NativeSettings(winrust_common::settings::native_uri("sound"))), tr!("rust_settings.system_sound_page_spatial_sound_troubles")),
-    ]);
+    rows.push(Row::Header(tr!("rust_settings.advanced").into()));
+    rows.push(hinted(Row::Item(tr!("rust_settings.more_sound_settings").into(), "mmsys.cpl".into(), Cmd::ControlApplet("mmsys.cpl")), tr!("rust_settings.classic_sound_panel_device_properties_fo")));
+    if have::native("ms-settings:sound") {
+        rows.push(hinted(Row::Item(tr!("rust_settings.windows_sound_settings").into(), String::new(), Cmd::NativeSettings("ms-settings:sound")), tr!("rust_settings.system_sound_page_spatial_sound_troubles")));
+    }
 }
 
 pub(crate) fn power_rows() -> Vec<Row> {
-    let head = |s: &str| Row::Header(s.into());
     let snap = power_cache::power_snapshot();
-    let mode_op = if snap.as_ref().is_some_and(|s| s.mode_choosable) { Op::PowerMode } else { Op::Nop };
-    let saver_rows = snap
-        .as_ref()
-        .and_then(|s| s.saver_at)
-        .map_or_else(Vec::new, |_| vec![
-            Row::Cycle(tr!("rust_settings.turn_energy_saver_on_at_battery_level").into(), power_cache::saver_text, Op::SaverAt),
-        ]);
-    let lid_rows = snap
-        .as_ref()
-        .and_then(|s| s.lid_actions)
-        .map_or_else(Vec::new, |actions| vec![
-            Row::Cycle(tr!("rust_settings.lid_close_action_on_battery").into(), power_cache::lid_battery_text, Op::Lid { battery: true, actions }),
-            Row::Cycle(tr!("rust_settings.lid_close_action_plugged_in").into(), power_cache::lid_ac_text, Op::Lid { battery: false, actions }),
-        ]);
-    let drive_rows = power_cache::drives_snapshot()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(l, free, total, disk_label)| {
-            // "Drive C: · Samsung SSD 990 PRO 2TB · SSD": the disk's model and type when Windows reports them
-            let drive = drive_name(l);
-            let label = match disk_label {
-                Some(d) => format!("{drive} · {d}"),
-                None => drive,
-            };
-            Row::Info(label, trf!("rust_settings.free_of", power::size(free), power::size(total)))
-        })
-        .collect();
-    [
-        vec![
-            head(tr!("rust_settings.power")),
-            Row::Cycle(tr!("rust_settings.battery").into(), power_cache::battery_text, Op::Nop),
-            hinted(Row::Cycle(tr!("rust_settings.power_plan").into(), power_cache::plan_text, Op::Plan), tr!("rust_settings.classic_windows_profile_controlling_slee")),
-            hinted(Row::Cycle(tr!("rust_settings.power_mode").into(), power_cache::mode_text, mode_op), tr!("rust_settings.balances_performance_and_battery_life_on")),
-            Row::Cycle(tr!("rust_settings.turn_screen_off_after").into(), power_cache::screen_text, Op::Screen),
-            Row::Cycle(tr!("rust_settings.sleep_after").into(), power_cache::sleep_text, Op::Sleep),
-        ],
-        saver_rows,
-        lid_rows,
-        vec![
-            head(tr!("rust_settings.storage")),
-            hinted(toggle_row(tr!("rust_settings.storage_sense_auto_cleanup"), STORAGE_SENSE, "01", 1, 0), tr!("rust_settings.automatically_deletes_temporary_files_an")),
-        ],
-        drive_rows,
-        vec![
-            head(tr!("rust_settings.disk_cleanup")),
-            Row::Item(tr!("rust_settings.temporary_files_older_than_a_day").into(), ext::temp_text(), Cmd::CleanTemp),
-            Row::Item(tr!("rust_settings.recycle_bin_2").into(), ext::bin_text(), Cmd::EmptyBin),
-        ],
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let mut rows = vec![];
+    if have::have().battery {
+        rows.push(Row::Info(tr!("rust_settings.battery").into(), power_cache::battery_text()));
+    }
+    // a mode Windows does not offer with this plan would be a list with nothing in it
+    if snap.as_ref().is_some_and(|s| s.mode_choosable) {
+        rows.push(hinted(Row::Cycle(tr!("rust_settings.power_mode").into(), power_cache::mode_text, Op::PowerMode), tr!("rust_settings.balances_performance_and_battery_life_on")));
+    }
+    rows.push(hinted(Row::Cycle(tr!("rust_settings.power_plan").into(), power_cache::plan_text, Op::Plan), tr!("rust_settings.classic_windows_profile_controlling_slee")));
+    rows.push(Row::Header(tr!("rust_settings.screen_and_sleep").into()));
+    rows.push(Row::Cycle(tr!("rust_settings.turn_screen_off_after").into(), power_cache::screen_text, Op::Screen));
+    rows.push(Row::Cycle(tr!("rust_settings.sleep_after").into(), power_cache::sleep_text, Op::Sleep));
+    if snap.as_ref().is_some_and(|s| s.saver_at.is_some()) {
+        rows.push(Row::Cycle(tr!("rust_settings.turn_energy_saver_on_at_battery_level").into(), power_cache::saver_text, Op::SaverAt));
+    }
+    if let Some(actions) = snap.as_ref().and_then(|s| s.lid_actions) {
+        rows.push(Row::Cycle(tr!("rust_settings.lid_close_action_on_battery").into(), power_cache::lid_battery_text, Op::Lid { battery: true, actions }));
+        rows.push(Row::Cycle(tr!("rust_settings.lid_close_action_plugged_in").into(), power_cache::lid_ac_text, Op::Lid { battery: false, actions }));
+    }
+    rows.push(Row::Header(tr!("rust_settings.head_related").into()));
+    rows.push(hinted(Row::Item(tr!("rust_settings.power_more").into(), String::new(), Cmd::ControlApplet("powercfg.cpl")), tr!("rust_settings.power_more_2")));
+    rows
+}
+
+pub(crate) fn storage_rows() -> Vec<Row> {
+    let mut rows: Vec<Row> = power_cache::drives_snapshot().unwrap_or_default().into_iter().map(|(l, free, total, disk_label)| {
+        // "Drive C: · Samsung SSD 990 PRO 2TB · SSD": the disk's model and type when Windows reports them
+        let drive = drive_name(l);
+        let label = disk_label.map_or(drive.clone(), |d| format!("{drive} · {d}"));
+        let percent = (total.saturating_sub(free) as u128 * 100 / (total.max(1) as u128)) as u8;
+        Row::Hint(Box::new(Row::Progress(label, percent)), trf!("rust_settings.free_of", power::size(free), power::size(total)))
+    }).collect();
+    rows.extend([
+        Row::Header(tr!("rust_settings.disk_cleanup").into()),
+        hinted(toggle_row(tr!("rust_settings.storage_sense_auto_cleanup"), STORAGE_SENSE, "01", 1, 0), tr!("rust_settings.automatically_deletes_temporary_files_an")),
+        Row::Item(tr!("rust_settings.temporary_files_older_than_a_day").into(), ext::temp_text(), Cmd::CleanTemp),
+        Row::Item(tr!("rust_settings.recycle_bin_2").into(), ext::bin_text(), Cmd::EmptyBin),
+    ]);
+    rows
 }
 
 /// What a row says while something runs for its device.
@@ -337,7 +350,7 @@ pub(crate) fn bt_rows() -> Vec<Row> {
     let label = if s.bt.is_some() { "Bluetooth".into() } else { tr!("rust_settings.bluetooth_no_adapter").into() };
     let radio = Row::Switch(label, bt_on, Op::Bt);
     if s.search != bt::Search::Folded { return super::bt_picker::rows(&s, radio); }
-    let mut rows = vec![head("Bluetooth"), radio, Row::Switch(tr!("rust_settings.airplane_mode").into(), air_on, Op::Air)];
+    let mut rows = vec![head("Bluetooth"), radio];
     if s.bt.is_some() { rows.push(super::bt_picker::find_row()); }
     if s.bt == Some(true) {
         rows.push(head(tr!("rust_settings.paired_devices")));

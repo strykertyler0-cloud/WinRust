@@ -96,16 +96,6 @@ pub(crate) static APP_NAMES: Mutex<Option<(std::collections::HashMap<String, Str
 /// Shortcuts already opened for APP_NAMES: (target exe, has arguments), by .lnk path.
 pub(super) static LNK_SEEN: Mutex<Option<std::collections::HashMap<Vec<u16>, (String, bool)>>> = Mutex::new(None);
 
-/// Start's banner: the mod store lives in the search card (rs-launcher), opened on its "mods" page (hotkey id 3).
-pub(super) unsafe fn open_store() -> bool {
-    let h = crate::run::launcher_hwnd();
-    if h.is_null() {
-        return false;
-    }
-    show_launcher(h, LAUNCHER_STORE);
-    true
-}
-
 // The touch keyboard's own switch: the COM object Windows' tray button uses (an undocumented but long-stable class). Starting
 // TabTip.exe again does nothing while it already runs, which is how it sits from boot on (#807).
 #[windows::core::interface("37c994e7-432b-4834-a2f7-dce1f13b834b")]
@@ -133,6 +123,7 @@ pub fn touch_keyboard() {
 mod catalog;
 mod favorites;
 mod filter;
+mod foot;
 mod layout;
 mod loader;
 mod pins_io;
@@ -146,7 +137,8 @@ pub(in crate::fly) use loader::start_dirs_changed;
 pub use pins_io::{start_pin, start_pinned, start_toggle};
 pub(in crate::fly) use favorites::{FAV_H, FAV_N, FAV_ROW, fav_on, favorites, favs_lead};
 pub(in crate::fly) use filter::{EnterHover, EnterTarget, arrow_row, clear_windows_recent, enter_choice, filtered, note_windows_recent_launch};
-pub(in crate::fly) use layout::{FOLDER_HALF_ICON, LINK_H, LINK_PAD, SIDE_W, Seg, app_rect, cap_h, fav_h, fav_y, foot, grid, is_open_folder_child, link_go, links, links_on, list_right, list_y, mac_search_rects, refresh_phys_kbd, scroll_max, show_start_kbd, show_start_search, start_h, start_kbd_rect, start_rows, start_search_rect, start_step, start_top, start_w, store_on, win7_links};
+pub(in crate::fly) use foot::{FOOT, account_button, power_button, power_menu, power_menu_rects, power_row};
+pub(in crate::fly) use layout::{FOLDER_HALF_ICON, SEARCH_Y, LINK_H, LINK_PAD, SIDE_W, Seg, app_rect, cap_h, fav_h, fav_y, foot, grid, is_open_folder_child, link_go, links, links_on, list_right, list_y, mac_search_rects, refresh_phys_kbd, scroll_max, show_start_kbd, show_start_search, start_h, start_kbd_rect, start_rows, start_search_rect, start_step, start_top, start_w, win7_links};
 pub(in crate::fly) use pins_io::{find_loose_exes, on_files, pinned_load, save_pins};
 #[cfg(test)]
 pub(in crate::fly) use pins_io::score;

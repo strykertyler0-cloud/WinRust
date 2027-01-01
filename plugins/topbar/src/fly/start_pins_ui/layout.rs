@@ -17,7 +17,23 @@ pub(in crate::fly) fn max_scroll_y(content_h: i32) -> i32 {
 
 pub(in crate::fly) fn visible_pin_count(query_empty: bool) -> usize {
     let pin_count = if query_empty { lock_pins().items.len() } else { 0 };
-    crate::start_pins::visible_pin_count(crate::opt(crate::Opt::NoStartPins), query_empty, pin_count)
+    shown_pins(crate::start_pins::visible_pin_count(crate::opt(crate::Opt::NoStartPins), query_empty, pin_count))
+}
+
+/// How many of `n` pinned tiles are on the page: the first rows, or all of them after "Show all".
+pub(in crate::fly) fn shown_pins(n: usize) -> usize {
+    if crate::start_win7() || PINS_ALL.get() { n } else { n.min(PIN_ROWS * GRID_COLS) }
+}
+
+pub(in crate::fly) fn toggle_all_pins() { PINS_ALL.set(!PINS_ALL.get()); }
+pub(in crate::fly) fn forget_all_pins() { PINS_ALL.set(false); }
+
+/// Logical left, top, right and bottom of pinned tile `idx`, below `list_y()` on a page `w` wide.
+pub(in crate::fly) fn pin_slot(w: i32, idx: usize) -> (i32, i32, i32, i32) {
+    let w = w - if crate::start_prefs::current().group_by_initial { rail_reserved() } else { 0 };
+    let cw = (w - 2 * MARGIN) / GRID_COLS as i32;
+    let (left, top) = (MARGIN + (idx % GRID_COLS) as i32 * cw, START_HEADER_H + (idx / GRID_COLS) as i32 * PIN_H);
+    (left, top, left + cw, top + PIN_H)
 }
 
 /// Apps listed under an expanded Start folder shift right by half a Start list icon, so the folder reads as their parent.
@@ -27,7 +43,7 @@ fn folder_indent() -> i32 {
 
 // Keep the six columns aligned with Pinned and the optional All grid, even for one shortcut.
 fn recent_column(w: i32, idx: usize) -> (i32, i32) {
-    let pad = (w / 4).clamp(0, 12);
+    let pad = (w / 4).clamp(0, MARGIN);
     let span = (w - 2 * pad).max(0);
     let edge = |i| pad + span * i as i32 / GRID_COLS as i32;
     (edge(idx), edge(idx + 1))
@@ -47,37 +63,30 @@ pub(in crate::fly) fn start_layout(w: i32) -> StartLayout {
     let prefs = crate::start_prefs::current();
     let query_empty = QUERY.with_borrow(|q| q.is_empty());
     let grid_all = query_empty && prefs.layout == winrust_common::startmenu::StartLayout::Grid;
-    let grouped_list = query_empty && !grid_all && prefs.group_by_initial;
+    let grouped_list = query_empty && !grid_all && prefs.group_by_initial && rail_reserved() > 0;
     let grouped_grid = grid_all && prefs.group_by_initial;
     // Grouping owns a fixed rail slot for the whole initial page, including Pinned and Recent above the All list, so
     // the rail can never cover the last tile column. Typing a query and the ungrouped compact grid reclaim the width.
     let reserve_rail = query_empty && prefs.group_by_initial;
-    let content_w = w - if reserve_rail { RAIL_RESERVED } else { 0 };
+    let content_w = w - if reserve_rail { rail_reserved() } else { 0 };
     let pin_count = visible_pin_count(query_empty);
     let f = filtered(); // already in display order: never reorder it here, the row numbers are what gets launched
     let recent_count = SEG.get().n;
     let profile = start_index::profile_for(start_index::system_locale());
-    let horizontal_recent = crate::start_recent_layout() == crate::StartRecentLayout::Horizontal;
+    let recent_tiles = crate::start_recent_layout() == crate::StartRecentLayout::Horizontal;
     let app_count = f.len();
     let mut nodes = Vec::with_capacity(pin_count + app_count + 32);
     let mut sections: Vec<(String, i32)> = Vec::new();
     let mut y = 0;
 
-    if let Some(header) = pin_header(crate::opt(crate::Opt::NoStartPins), query_empty, pin_count, app_count, content_w) {
+    if let Some(header) = pin_header(crate::opt(crate::Opt::NoStartPins), query_empty, pin_count, app_count, content_w, lock_pins().items.len()) {
         nodes.push(header);
         y += START_HEADER_H;
     }
     if pin_count > 0 {
-        let cw = (content_w - 24) / GRID_COLS as i32;
         for idx in 0..pin_count {
-            let (c, row) = ((idx % GRID_COLS) as i32, (idx / GRID_COLS) as i32);
-            nodes.push(StartNode::PinTile {
-                idx,
-                left: 12 + c * cw,
-                top: y + row * PIN_H,
-                right: 12 + (c + 1) * cw,
-                bottom: y + (row + 1) * PIN_H,
-            });
+            let (left, top, right, bottom) = pin_slot(w, idx);
+            nodes.push(StartNode::PinTile { idx, left, top, right, bottom });
         }
         let pin_rows = pin_count.div_ceil(GRID_COLS) as i32;
         y += pin_rows * PIN_H;
@@ -87,32 +96,30 @@ pub(in crate::fly) fn start_layout(w: i32) -> StartLayout {
     if recent_count > 0 {
         nodes.push(StartNode::SectionHeader {
             hint: None,
+            button: None,
             text: tr!("topbar.recent"),
             top: y,
             bottom: y + START_HEADER_H,
         });
         y += START_HEADER_H;
         for idx in 0..recent_count {
-            let (left, right, height) = if horizontal_recent {
+            let (left, right, top, height) = if recent_tiles {
                 let (left, right) = recent_column(content_w, idx);
-                (left, right, RECENT_H)
+                (left, right, y, RECENT_H)
             } else {
-                (12, content_w - 12, LIST_H)
+                let (left, right) = all_list::all_list_column_bounds(content_w, idx % 2, 2, 0);
+                (left, right, y + (idx / 2) as i32 * LIST_H, LIST_H)
             };
-            nodes.push(StartNode::AppRow { idx, left, top: y, right, bottom: y + height, tile: horizontal_recent });
-            if !horizontal_recent {
-                y += height;
-            }
+            nodes.push(StartNode::AppRow { idx, left, top, right, bottom: top + height, tile: recent_tiles });
         }
-        if horizontal_recent {
-            y += RECENT_H;
-        }
+        y += if recent_tiles { RECENT_H } else { recent_count.div_ceil(2) as i32 * LIST_H };
         y += SECTION_GAP;
     }
 
     if query_empty {
         nodes.push(StartNode::SectionHeader {
             hint: None,
+            button: Some(HeadButton::new(if grid_all { tr!("topbar.view_grid") } else { tr!("topbar.view_list") }, Act::StartView, content_w)),
             text: tr!("topbar.all"),
             top: y,
             bottom: y + START_HEADER_H,
@@ -136,21 +143,21 @@ pub(in crate::fly) fn start_layout(w: i32) -> StartLayout {
                 })
             })
             .collect();
-        let (mut grid_nodes, mut grid_sections, end_y) = grouped_grid_for_entries(&entries, profile, w, y);
+        let (mut grid_nodes, mut grid_sections, end_y) = grouped_grid_for_entries(&entries, profile, content_w, y);
         nodes.append(&mut grid_nodes);
         sections.append(&mut grid_sections);
         y = end_y;
         GRID_COLS
     } else if grid_all {
-        let cw = (w - 24) / GRID_COLS as i32;
+        let cw = (w - 2 * MARGIN) / GRID_COLS as i32;
         for idx in recent_count..app_count {
             let i = idx - recent_count;
             let (c, row) = ((i % GRID_COLS) as i32, (i / GRID_COLS) as i32);
             nodes.push(StartNode::AppRow {
                 idx,
-                left: 12 + c * cw,
+                left: MARGIN + c * cw,
                 top: y + row * GRID_H,
-                right: 12 + (c + 1) * cw,
+                right: MARGIN + (c + 1) * cw,
                 bottom: y + (row + 1) * GRID_H,
                 tile: true,
             });
@@ -204,25 +211,27 @@ pub(in crate::fly) fn start_layout(w: i32) -> StartLayout {
         let first = if query_empty { recent_count } else { 0 };
         for idx in first..app_count {
             let folder_child = query_empty && f.get(idx).and_then(|&ai| apps.get(ai)).is_some_and(|app| is_open_folder_child(app, &open_folder));
-            let left = list_row_left(12, indent, folder_child);
-            nodes.push(StartNode::AppRow { idx, left, top: y, right: w - 12, bottom: y + LIST_H, tile: false });
+            let left = list_row_left(MARGIN, indent, folder_child);
+            nodes.push(StartNode::AppRow { idx, left, top: y, right: w - MARGIN, bottom: y + LIST_H, tile: false });
             y += LIST_H;
         }
         1
     };
 
-    let rail = if reserve_rail { rail_geometry_at_scroll(w, &sections, list_y(), start_vp_h()) } else { Vec::new() };
-    StartLayout { nodes, filtered: f, content_h: y, pin_count, recent_count, horizontal_recent, app_count, all_grid: grid_all, grouped_grid, rail, all_cols }
+    let rail = if reserve_rail && rail_reserved() > 0 { rail_geometry_at_scroll(w, &sections, list_y(), start_vp_h()) } else { Vec::new() };
+    StartLayout { nodes, filtered: f, content_h: y, pin_count, recent_count, horizontal_recent: true, app_count, all_grid: grid_all, grouped_grid, rail, all_cols }
 }
 
 /// The empty section gets one non-interactive header. An entirely empty catalog already has onboarding (#5022).
-fn pin_header(setting: u32, query_empty: bool, pins: usize, apps: usize, content_w: i32) -> Option<StartNode> {
+fn pin_header(setting: u32, query_empty: bool, pins: usize, apps: usize, content_w: i32, all_pins: usize) -> Option<StartNode> {
     if !query_empty || !crate::start_pins::pins_page_on(setting) || (pins == 0 && apps == 0) {
         return None;
     }
     let text = tr!("topbar.pinned_4");
-    let hint = (pins == 0).then(|| (tr!("topbar.right_click_an_app_add_to_start"), content_w - 24));
-    Some(StartNode::SectionHeader { text, top: 0, bottom: START_HEADER_H, hint })
+    let hint = (pins == 0).then(|| (tr!("topbar.right_click_an_app_add_to_start"), content_w - MARGIN));
+    let more = all_pins > PIN_ROWS * GRID_COLS;
+    let button = more.then(|| HeadButton::new(if pins < all_pins { tr!("topbar.show_all") } else { tr!("topbar.show_less") }, Act::PinsAll, content_w));
+    Some(StartNode::SectionHeader { text, top: 0, bottom: START_HEADER_H, hint, button })
 }
 
 pub(in crate::fly) fn start_node_rect(left: i32, top: i32, right: i32, bottom: i32, scroll_y: i32) -> RECT {
@@ -270,19 +279,32 @@ mod pin_header_tests {
 
     #[test]
     fn the_first_pin_replaces_the_hint_without_a_selectable_placeholder() {
-        let empty = pin_header(0, true, 0, 5, 500).unwrap();
-        assert!(matches!(empty, StartNode::SectionHeader { hint: Some((_, 476)), top: 0, bottom: START_HEADER_H, .. }));
+        let empty = pin_header(0, true, 0, 5, 500, 0).unwrap();
+        assert!(matches!(empty, StartNode::SectionHeader { hint: Some((_, 468)), top: 0, bottom: START_HEADER_H, .. }));
         assert!(all_list::nav_items(&[empty], 0).is_empty());
-        assert!(matches!(pin_header(0, true, 1, 0, 500), Some(StartNode::SectionHeader { hint: None, .. })));
+        assert!(matches!(pin_header(0, true, 1, 0, 500, 1), Some(StartNode::SectionHeader { hint: None, button: None, .. })));
+    }
+
+    #[test]
+    fn more_pins_than_the_first_rows_get_a_button_that_shows_all_of_them() {
+        let button = |shown, all| match pin_header(0, true, shown, 5, 642, all) {
+            Some(StartNode::SectionHeader { button, .. }) => button,
+            _ => None,
+        };
+        assert!(button(18, 18).is_none());
+        let (more, less) = (button(18, 19).unwrap(), button(19, 19).unwrap());
+        assert!(more.act == Act::PinsAll && less.act == Act::PinsAll);
+        assert_ne!(more.label, less.label);
+        assert!(more.right == 642 - MARGIN && more.left > 642 / 2);
     }
 
     #[test]
     fn no_hint_when_hidden_searching_or_showing_the_empty_catalog() {
         for pins in [0, 2] {
-            assert!(pin_header(1, true, pins, 5, 500).is_none());
-            assert!(pin_header(0, false, pins, 5, 500).is_none());
+            assert!(pin_header(1, true, pins, 5, 500, pins).is_none());
+            assert!(pin_header(0, false, pins, 5, 500, pins).is_none());
         }
-        assert!(pin_header(0, true, 0, 0, 500).is_none());
+        assert!(pin_header(0, true, 0, 0, 500, 0).is_none());
     }
 }
 
@@ -315,7 +337,6 @@ mod rail_and_group_layout_tests {
     use super::*;
     use super::super::grouped::grid_neighbor;
     use super::super::nav::navigation_origin;
-    use super::super::rail::RAIL_W;
 
     #[test]
     fn fixed_rail_is_centred_inside_the_viewport_and_jumps_to_section_anchors() {
@@ -399,39 +420,38 @@ mod rail_and_group_layout_tests {
     #[test]
     fn plain_list_rows_keep_the_same_folder_child_indent_as_grouped_rows() {
         let indent = 16;
-        let parent = list_row_left(12, indent, false);
-        let child = list_row_left(12, indent, true);
-        assert_eq!(parent, 12);
-        assert_eq!(child, 28);
+        let parent = list_row_left(MARGIN, indent, false);
+        let child = list_row_left(MARGIN, indent, true);
+        assert_eq!(parent, MARGIN);
+        assert_eq!(child, MARGIN + 16);
         assert_eq!(child - parent, indent, "expanded children retain the half-icon hierarchy without letter headings");
-        assert_eq!(list_row_left(12, -4, true), 12, "a negative indent can never push rows outside the panel");
+        assert_eq!(list_row_left(MARGIN, -4, true), MARGIN, "a negative indent can never push rows outside the panel");
     }
 
     #[test]
-    fn grouped_grid_starts_each_bucket_on_a_new_row_and_reserves_the_rail() {
+    fn grouped_grid_starts_each_bucket_on_a_new_row() {
         let mut entries: Vec<(usize, String)> = vec![(0, "#".to_string()), (1, "#".to_string())];
         entries.extend((2..=9).map(|i| (i, "A".to_string())));
         entries.push((10, "B".to_string()));
         let (nodes, sections, end_y) = grouped_grid_nodes(560, 0, &entries);
-        assert_eq!(end_y, 400);
-        assert_eq!(sections, vec![("#".to_string(), 0), ("A".to_string(), 106), ("B".to_string(), 294)]);
+        assert_eq!(end_y, 456);
+        assert_eq!(sections, vec![("#".to_string(), 0), ("A".to_string(), 122), ("B".to_string(), 334)]);
         let headers: Vec<(String, i32, i32)> = nodes.iter().filter_map(|n| match n {
             StartNode::LetterHeader { label, top, bottom } => Some((label.clone(), *top, *bottom)), _ => None,
         }).collect();
-        assert_eq!(headers, vec![("#".to_string(), 0, 24), ("A".to_string(), 106, 130), ("B".to_string(), 294, 318)]);
+        assert_eq!(headers, vec![("#".to_string(), 0, 32), ("A".to_string(), 122, 154), ("B".to_string(), 334, 366)]);
         let tiles: Vec<(usize, i32, i32, i32, i32)> = nodes.iter().filter_map(|n| match *n {
             StartNode::AppRow { idx, left, top, right, bottom, tile: true } => Some((idx, left, top, right, bottom)), _ => None,
         }).collect();
         assert_eq!(tiles.len(), entries.len());
-        assert_eq!(tiles[0], (0, 12, 24, 97, 106));
-        assert_eq!(tiles[1], (1, 97, 24, 182, 106));
-        assert_eq!(tiles[2], (2, 12, 130, 97, 212), "A starts at the first column under its own heading");
-        assert_eq!(tiles[7], (7, 437, 130, 522, 212), "six tiles in the first A row");
-        assert_eq!(tiles[8], (8, 12, 212, 97, 294), "the seventh A tile wraps to a fresh row");
-        assert_eq!(tiles[9], (9, 97, 212, 182, 294));
-        assert_eq!(tiles[10], (10, 12, 318, 97, 400), "B starts a new row instead of filling A's trailing four blanks");
-        let rail_left = 560 - 12 - RAIL_W;
-        assert!(tiles.iter().all(|t| t.1 >= 12 && t.3 <= rail_left - 4), "tiles never sit under the fixed rail");
+        assert_eq!(tiles[0], (0, 32, 32, 114, 122));
+        assert_eq!(tiles[1], (1, 114, 32, 196, 122));
+        assert_eq!(tiles[2], (2, 32, 154, 114, 244), "A starts at the first column under its own heading");
+        assert_eq!(tiles[7], (7, 442, 154, 524, 244), "six tiles in the first A row");
+        assert_eq!(tiles[8], (8, 32, 244, 114, 334), "the seventh A tile wraps to a fresh row");
+        assert_eq!(tiles[9], (9, 114, 244, 196, 334));
+        assert_eq!(tiles[10], (10, 32, 366, 114, 456), "B starts a new row instead of filling A's trailing four blanks");
+        assert!(tiles.iter().all(|t| t.1 >= MARGIN && t.3 <= 560 - MARGIN), "tiles stay between the margins");
         let empty: Vec<(usize, String)> = Vec::new();
         let (empty_nodes, empty_sections, empty_y) = grouped_grid_nodes(560, 77, &empty);
         assert!(empty_nodes.is_empty() && empty_sections.is_empty() && empty_y == 77);

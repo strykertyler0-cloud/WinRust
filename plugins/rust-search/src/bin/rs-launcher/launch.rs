@@ -22,7 +22,7 @@ pub(crate) unsafe fn open(h: HWND, reveal: bool) {
         KillTimer(h, T_CARET);
     }
     if let Some((.., act)) = quick::split(&p) {
-        return quick_act(h, act);
+        return quick_act(act);
     }
     if !reveal && let Some(name) = winrust_common::apps::usage_name(&p, winrust_common::apps::name_of) {
         // an app started from here counts like one started from Start: both rank by it
@@ -177,7 +177,6 @@ pub(crate) fn not_found(file: &str) {
     note(&winrust_common::trf!("rust_search.windows_cannot_find_make_sure", file), MB_ICONERROR);
 }
 
-// What the moderator signed: file → SHA-256 of the checked copy (filled by store_catalog, read when installing).
 
 #[cfg(test)]
 mod tests {

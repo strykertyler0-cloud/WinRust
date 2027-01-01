@@ -146,7 +146,7 @@ enum Target<'a> {
     Tool(&'static str),
 }
 
-/// What of a search row the elevation keys may start. Of the instant rows only the Windows tools: never a mod's command.
+/// What of a search row the elevation keys may start. Of the instant rows only the Windows tools.
 fn target(row: &str) -> Option<Target<'_>> {
     if let Some(id) = apps::id_of(row) { return Some(Target::App(id)); }
     if let Some((.., act)) = quick::split(row) {
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(target(r"C:\Docs\a.txt"), None);
         let instant = |act: &str| quick::row("t", "s", "g", act);
         assert_eq!(target(&instant("run:cmd")), Some(Target::Tool("cmd")));
-        for act in ["run:ms-settings:", "run:my-mod.exe", "copy:4", "kill:12", "store"] { assert_eq!(target(&instant(act)), None, "{act}"); }
+        for act in ["run:ms-settings:", "run:my-mod.exe", "copy:4", "kill:12"] { assert_eq!(target(&instant(act)), None, "{act}"); }
     }
 
     #[test]

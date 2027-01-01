@@ -17,59 +17,60 @@ pub(super) fn row_at_scrolled(a: &App, cw: i32, x: i32, y: i32) -> Option<usize>
     if y < p(HEAD) || !over_rows(cw, a.dpi, x) {
         return None;
     }
+    row_at_point(&a.pages.get(a.page)?.rows, (x, y), col(cw, a.dpi), p(ROWS_TOP), p(a.scroll), &p)
+}
+
+/// Where row `i` is on screen (device px).
+pub(super) fn row_rect(a: &App, cw: i32, i: usize, scroll: i32) -> Option<RECT> {
+    let p = |v: i32| (v as f64 * (a.dpi as f64 / 96.0)) as i32;
     let rows = &a.pages.get(a.page)?.rows;
-    row_at(rows, y, p(ROWS_TOP), p(a.scroll), &p)
+    let (l, r) = col(cw, a.dpi);
+    let (left, right) = row_x(rows, i, l, r, p(COLUMN_GAP));
+    let top = p(ROWS_TOP + row_top(rows, i)) - scroll;
+    Some(RECT { left, top, right, bottom: top + p(row_height(rows.get(i)?)) })
 }
 
 pub(super) fn click(x: i32, y: i32, cw: i32, ch: i32) -> Option<Act> {
     APP.with_borrow(|a| {
         let p = |v: i32| (v as f64 * (a.dpi as f64 / 96.0)) as i32;
+        let within = |r: RECT| x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+        if let Some(act) = searchbox::at(a, cw, x, y) {
+            return Some(act);
+        }
+        if within(back_rect(a.dpi)) {
+            return can_go_back(a).then_some(Act::Back);
+        }
         if x < p(SIDE) {
-            return sidebar::at(a, x, y, ch).map(Act::Nav);
+            return sidebar::at(a, x, y).map(Act::Nav);
+        }
+        if let Some(k) = titlebar::link_at(x, y) {
+            return Some(Act::Up(k));
         }
         if chrome::on_track(a, cw, x, y) && view_max(a, cw, ch) > 0 {
             return Some(Act::Track(y));
         }
-        if a.home {
-            return overview::at(a, cw, x, y).map(|(i, part, r)| Act::Part(i, part, r));
-        }
-        if show_back(a) {
-            let b = back_rect(cw, a.dpi);
-            if x >= b.left && x < b.right && y >= b.top && y < b.bottom {
-                return Some(Act::Home);
-            }
-        }
-        if a.page == SECURITY_PAGE && security::is_home() {
-            return security::card_at(cw, a.dpi, a.scroll, x, y).map(Act::SecCard);
-        }
-        if a.page == TOPBAR_PAGE && topbar_opts::is_home() {
-            return topbar_opts::card_at(cw, a.dpi, a.scroll, x, y).map(Act::TopbarCard);
-        }
         let rows = &a.pages.get(a.page)?.rows;
         let idx = row_at_scrolled(a, cw, x, y)?;
-        let row = match rows.get(idx)? {
-            Row::Hint(inner, _) => inner.as_ref(),
-            r => r,
-        };
+        let row = plain(rows.get(idx)?);
+        let place = row_rect(a, cw, idx, p(a.scroll))?;
         match row {
             Row::Cycle(_, _, op) if listed(*op) => {
-                let ((left, right), top) = (col(cw, a.dpi), p(ROWS_TOP + row_top(rows, idx)) - p(a.scroll));
-                Some(Act::Pick(*op, idx, RECT { left, top, right: right - p(12), bottom: top + p(row_height(row)) - p(8) }))
+                let mid = (place.top + place.bottom) / 2;
+                Some(Act::Pick(*op, idx, RECT { left: place.right - p(196), top: mid - p(16), right: place.right - p(16), bottom: mid + p(16) }))
             }
             Row::Cycle(_, _, op) => Some(Act::Do(*op)),
             Row::Slider(_, src, ..) => {
-                let (l, r) = track(cw, a.dpi);
-                (x >= l - p(12) && x <= r + p(12)).then_some(Act::Slide(*src, x))
+                let (l, r) = track_in(place.left, place.right, a.dpi);
+                (x >= l - p(12) && x <= r + p(12)).then_some(Act::Slide(*src, x, l, r))
             }
-            Row::Item(_, _, Cmd::BtDevice(id)) if x >= col(cw, a.dpi).1 - p(18 + SIDE_BTN + 6) => Some(Act::Cmd(Cmd::BtRemove(id.clone()))),
+            Row::Item(_, _, Cmd::BtDevice(id)) if x >= place.right - p(PAD + SIDE_BTN + 6) => Some(Act::Cmd(Cmd::BtRemove(id.clone()))),
             Row::Item(_, _, cmd) => Some(Act::Cmd(cmd.clone())),
             Row::Arrange(_) => Some(Act::Arr(x, y)),
-            Row::Styles(k) => Some(Act::Gallery(x, *k)),
+            Row::Styles(k) => Some(Act::Gallery(x, place.left, place.right, *k)),
             Row::Walls(line, half) => {
-                let (l, r) = col(cw, a.dpi);
-                let c = look::column(x, l, r, live::PER_LINE)?;
+                let c = look::column(x, place.left, place.right, live::PER_LINE)?;
                 let v = line.get(c)?;
-                let bin = live::in_own(&v.path) && live::remove_hit(a, cw, idx - *half as usize, c, x, y);
+                let bin = live::in_own(&v.path) && live::remove_hit(place, *half, c, x, y, a.dpi);
                 Some(Act::Cmd(if bin { Cmd::RemoveVideo(v.path.clone()) } else { Cmd::Video(v.clone()) }))
             }
             Row::Swatches(_) => Some(Act::Swatch(x)),
@@ -88,7 +89,9 @@ pub(super) fn click(x: i32, y: i32, cw: i32, ch: i32) -> Option<Act> {
             Row::Optional(cmd, ..) => Some(Act::Cmd(cmd.clone())),
             Row::Adapter(ad, _) => Some(Act::Adapter(ad.name.clone())),
             Row::Switch(_, _, op) => Some(Act::Do(*op)),
-            Row::Info(..) | Row::Progress(..) | Row::Header(_) | Row::State(..) | Row::Hint(..) => None,
+            Row::Hero(Hero::Device | Hero::Home, ..) if within(draw::hero_link(place, a.dpi)) => Some(Act::Cmd(Cmd::ControlApplet("sysdm.cpl"))),
+            Row::Hero(Hero::Home, ..) if within(draw::hero_network(place, a.dpi)) => Some(Act::Nav(sidebar::Nav::Page(NETWORK_PAGE))),
+            Row::Info(..) | Row::Progress(..) | Row::Header(_) | Row::State(..) | Row::Hint(..) | Row::Sub(_) | Row::Hero(..) | Row::Title(..) | Row::Aside => None,
         }
     })
 }
@@ -114,7 +117,8 @@ pub(super) unsafe fn finish_confirm(hwnd: HWND, keep: bool) {
 /// The rows that act on a click (the others open a list, see `choose`).
 pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
     match op {
-        Op::MiniButton => mini::toggle_button(),
+        Op::Tweak(id) => if !tweaks::flip(id) { note(tr!("rust_settings.could_not_change").into()) },
+        Op::Permission(id) => if !tweaks::flip_allowed(id) { note(tr!("rust_settings.could_not_change").into()) },
         Op::Gallery => look::gallery(None),
         // Outside Normal the theme picker is unavailable. Lead straight to the matching style.
         Op::Appearance(look::Appearance::Theme) => look::gallery(Some(true)),
@@ -167,27 +171,6 @@ pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
         Op::IpCustom => unsafe { open_prompt(_hwnd, Prompt::Ipv4(net::ip::manual_prefill())) },
         Op::Night => { winrust_common::night_light::toggle(ext::set_night); }
         Op::NightSchedule => unsafe { open_prompt(_hwnd, Prompt::NightSchedule) },
-        Op::WinRustAutoUpdate => {
-            if let Some(on) = winrust_autoupdate_on() {
-                set_winrust_autoupdate(!on);
-            }
-        }
-        Op::WinRustNotifyOnly => {
-            if let Some(on) = winrust_notify_only_on() {
-                set_winrust_notify_only(!on);
-            }
-        }
-        Op::WinRustDevChannel => toggle_dev_channel(_hwnd),
-        Op::WinRustDevAuto => {
-            if let Some(on) = winrust_dev_auto_on() {
-                set_dev_autoupdate(!on);
-            }
-        }
-        Op::WinRustDevNotify => {
-            if let Some(on) = winrust_dev_notify_on() {
-                set_dev_notify_only(!on);
-            }
-        }
         Op::BarFlag(id) => topbar_opts::toggle_flag(id),
         Op::ExplorerFlag(id) => explorer_opts::toggle(id),
         Op::Terminal => {
@@ -214,7 +197,7 @@ pub(super) unsafe fn display_or_mute(_hwnd: HWND, op: Op) {
     }
 }
 
-/// Asks the window (from any thread) to read the page again, and the overview with it.
+/// Asks the window (from any thread) to read the page again, and Home with it.
 pub(super) fn ping() {
     unsafe { PostMessageW(MAIN.load(std::sync::atomic::Ordering::Relaxed) as HWND, WM_REFRESH, 0, 0) };
 }
@@ -225,7 +208,7 @@ pub(super) fn find_bluetooth() {
     bt::find(ping_page);
 }
 
-/// The same without the overview, for what comes many times and does not show there (a device found nearby).
+/// The same for what comes many times and does not show there (a device found nearby).
 pub(super) fn ping_page() {
     unsafe { PostMessageW(MAIN.load(std::sync::atomic::Ordering::Relaxed) as HWND, WM_REFRESH, 1, 0) };
 }
@@ -244,7 +227,7 @@ mod nav;
 
 pub(super) use commands::{run_cmd, sync_ui_font_row};
 pub(super) use nav::{
-    clamp_scroll, close_subview, go_home, goes_back, fill, goto, net_arrived, poll_page, refresh_page, start_drag, view_max,
+    clamp_scroll, close_subview, fill, go_back, goes_back, goto, net_arrived, open_page, poll_page, recent, refresh_page, start_drag, view_max,
 };
 
 #[cfg(test)]

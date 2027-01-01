@@ -181,11 +181,10 @@ pub(crate) fn shortcuts_rows() -> Vec<Row> {
 /// The rows of the pages that change by themselves; the others are built once.
 pub(crate) fn dynamic(page: usize, apps: &mut Option<Vec<ext::App>>) -> Option<Vec<Row>> {
     match page {
-        0 => Some(display_rows()),
-        1 => Some(sound_rows()),
-        2 => Some(power_rows()),
-        NET_PAGE => Some(network_rows()),
-        BT_PAGE => Some(bt_rows()),
+        // the lists of links and the pages of plain switches (their values are read as they are drawn) are built once
+        0 | 1 | 2 | BT_PAGE | WU_PAGE | DEFAULT_APPS_PAGE | TOPBAR_PAGE | MENU_PAGE | SECURITY_PAGE | SHORTCUTS_PAGE | STORAGE_PAGE | STARTUP_PAGE
+            | PERMISSIONS_PAGE => Some(page_rows(page)),
+        _ if is_net(page) => Some(page_rows(page)),
         APPS_PAGE => {
             if let Some(list) = ext::take_programs() { *apps = Some(list); }
             let Some(list) = apps else {
@@ -201,13 +200,6 @@ pub(crate) fn dynamic(page: usize, apps: &mut Option<Vec<ext::App>>) -> Option<V
             let order = APP_ORDER.lock().map_or(AppOrder::Name, |o| *o);
             Some(APP.with_borrow(|a| apps_rows(list, &a.app_query, order)))
         }
-        WU_PAGE => Some(wu_rows()),
-        DEFAULT_APPS_PAGE => Some(default_apps::rows()),
-        TOPBAR_PAGE => Some(topbar_opts::rows()),
-        MENU_PAGE => Some(menu_rows()),
-        SECURITY_PAGE => Some(security::rows()),
-        SHORTCUTS_PAGE => Some(shortcuts_rows()),
-        WINRUST_UPDATE_PAGE => Some(winrust_update_rows()),
         _ => None,
     }
 }

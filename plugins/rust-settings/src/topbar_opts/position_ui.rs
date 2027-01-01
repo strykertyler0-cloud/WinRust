@@ -84,7 +84,7 @@ fn power_pill_rect(i: usize, inner_right: i32, r: RECT, dpi: i32) -> RECT {
     let (pw, gap) = (p(96), p(8));
     let start = inner_right - (pw * 3 + gap * 2);
     let left = start + i as i32 * (pw + gap);
-    RECT { left, top: r.top + p(10), right: left + pw, bottom: r.bottom - p(10) }
+    RECT { left, top: (r.top + r.bottom) / 2 - p(16), right: left + pw, bottom: (r.top + r.bottom) / 2 + p(16) }
 }
 
 pub(crate) fn click_power_order(x: i32, left: i32, right: i32, dpi: i32) {
@@ -124,7 +124,7 @@ pub(crate) unsafe fn paint_power_order(dc: HDC, ink: &mut Ink, r: RECT, t: &Them
         let cur = fx::FX.with_borrow_mut(|f| f.preview(8 + id as usize, target, 18.0));
         let left = start + (cur * (pw + gap) as f32).round() as i32;
         let moving = (cur - target).abs() > 0.02;
-        (id, cur, moving, RECT { left, top: r.top + p(10), right: left + pw, bottom: r.bottom - p(10) })
+        (id, cur, moving, RECT { left, top: (r.top + r.bottom) / 2 - p(16), right: left + pw, bottom: (r.top + r.bottom) / 2 + p(16) })
     }).collect();
     // Draw moving pills last so a sliding pill passes in front cleanly.
     items.sort_by_key(|x| x.2);

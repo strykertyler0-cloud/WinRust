@@ -3,8 +3,8 @@
 use super::{clock_format, preview, read_opt, sections::{ch, ch_h, preview_pair, sw, sw_h}};
 use crate::*;
 
-pub(super) fn rows_for(view: super::cards::TopbarView) -> Vec<Row> {
-    use super::cards::TopbarView as V;
+pub(super) fn rows_for(view: super::views::TopbarView) -> Vec<Row> {
+    use super::views::TopbarView as V;
     match view {
         V::Enhancements => super::enhancements::rows(),
         V::Buttons => buttons_rows(),
@@ -36,6 +36,11 @@ fn has_other_accounts() -> bool {
     })
 }
 
+/// Discord is there for this user (its own installer puts it in the user's folder).
+fn has_discord() -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join("Discord").is_dir())
+}
+
 fn buttons_rows() -> Vec<Row> {
     let mut v = Vec::new();
     preview_pair(&mut v, 3);
@@ -50,7 +55,6 @@ fn buttons_rows() -> Vec<Row> {
         sw_h::<12>(tr!("rust_settings.hide_empty_search_box_in_start"),
             tr!("rust_settings.appears_automatically_when_you_start_typ")),
         sw::<13>(tr!("rust_settings.pinned_apps_in_start")),
-        sw::<17>(tr!("rust_settings.mod_store_banner_in_start")),
         sw_h::<18>(tr!("rust_settings.start_as_a_grid_windows_11_style"),
             tr!("rust_settings.grid_layout_for_pinned_apps_instead_of_a")),
         ch_h::<14>(tr!("rust_settings.recent_apps_in_start"),
@@ -83,15 +87,22 @@ fn buttons_rows() -> Vec<Row> {
         sw::<16>(tr!("rust_settings.task_view")),
         sw_h::<67>(tr!("rust_settings.restart_and_shut_down_buttons"),
             tr!("rust_settings.show_power_buttons_on_the_taskbar_restar")),
-        sw::<98>(tr!("rust_settings.hibernate_button_on_the_bar")),
-        Row::PowerOrder,
+    ]);
+    // what the power buttons on the bar look like matters only while they are there
+    if cfg!(test) || super::flag_fn::<67>() == Some(true) {
+        if cfg!(test) || can_hibernate() { v.push(sw::<98>(tr!("rust_settings.hibernate_button_on_the_bar"))); }
+        v.push(Row::PowerOrder);
+    }
+    v.extend([
         sw_h::<87>(tr!("rust_settings.confirm_power_actions"),
             tr!("rust_settings.ask_before_shut_down_restart_sleep_and_h")),
         sw::<25>(tr!("rust_settings.recycle_bin_button")),
         sw_h::<26>(tr!("rust_settings.shortcut_hints_in_bar_menu"),
             tr!("rust_settings.shows_win_d_and_others_inside_the_bar_ri")),
         head(tr!("rust_settings.system_tray")),
-        sw::<20>(tr!("rust_settings.discord_s_unread_count")),
+    ]);
+    if cfg!(test) || has_discord() { v.push(sw::<20>(tr!("rust_settings.discord_s_unread_count"))); }
+    v.extend([
         sw::<21>(tr!("rust_settings.touch_keyboard")),
         sw_h::<22>(tr!("rust_settings.keyboard_layout_label_eng_deu"),
             tr!("rust_settings.show_the_input_language_switcher_on_the")),
@@ -105,7 +116,9 @@ fn buttons_rows() -> Vec<Row> {
     v.extend([
         sw_h::<23>(tr!("rust_settings.network_icon"), qhint),
         sw_h::<58>(tr!("rust_settings.sound_icon"), qhint),
-        sw::<106>(tr!("rust_settings.battery_percentage")),
+    ]);
+    if cfg!(test) || have::have().battery { v.push(sw::<106>(tr!("rust_settings.battery_percentage"))); }
+    v.extend([
         sw_h::<79>(tr!("rust_settings.connected_device_batteries"),
             tr!("rust_settings.bluetooth_mice_headphones_keyboards_cont")),
         sw_h::<88>(tr!("rust_settings.separate_volume_network_flyouts_windows"),
@@ -264,7 +277,7 @@ fn more_rows() -> Vec<Row> {
     let mut v = vec![
         head(tr!("rust_settings.appearance")),
         Row::Hint(Box::new(Row::Item(tr!("rust_settings.theme_and_colors").into(),
-            tr!("rust_settings.personalization_2").into(), Cmd::OpenPage(PERSONAL_PAGE))),
+            tr!("rust_settings.personalization_2").into(), Cmd::OpenPage(THEMES_PAGE))),
             tr!("rust_settings.colors_styles_icons_corners_and_wallpape").into()),
         head(tr!("rust_settings.preview_oled_dimming")),
         sw::<60>(tr!("rust_settings.transparent_preview_background")),

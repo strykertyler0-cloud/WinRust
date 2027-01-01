@@ -127,9 +127,6 @@ pub(crate) unsafe fn footer(ui: &Ui, s: &State, hover: Option<usize>) {
     let left = DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS;
 
     ui.text(&format!("WinRust {}", update::current()), [PAD, UP_T, PAD + 130.0, UP_T + LINK_H], 12.0, 400, lerp(DIM, HEAD, 0.15), left);
-    if let Some(v) = update::NEWER.lock().unwrap().clone() {
-        ui.text(&trf!("installer.new_version", v), update_box(), 12.0, 600, link(ID_UPDATE), left);
-    }
     match s.page {
         0 if s.upd => {}
         0 if rows().any(|i| INSTALLED[i].load(Relaxed)) => {

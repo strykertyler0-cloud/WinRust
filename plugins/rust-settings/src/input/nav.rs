@@ -5,7 +5,7 @@ use super::*;
 /// Reads the rows of the page on screen again (not while a list is open or something is being dragged). The rows are read
 /// outside the borrow of the state: the Win32/COM calls that read them can run the window procedure (STA message pumping).
 pub(crate) unsafe fn refresh_page(hwnd: HWND) {
-    if APP.with_borrow(|a| a.page == NET_PAGE) {
+    if APP.with_borrow(|a| is_net(a.page) || a.page == HOME_PAGE) {
         netdata::read(); // `net_arrived` shows what it found
     }
     unsafe { show_page(hwnd, true) }
@@ -13,7 +13,8 @@ pub(crate) unsafe fn refresh_page(hwnd: HWND) {
 
 /// The same for the timer: the window is painted only when something on it is different.
 pub(crate) unsafe fn poll_page(hwnd: HWND) {
-    if APP.with_borrow(|a| a.page == NET_PAGE) {
+    // Home shows only which network is in use: Windows says when that changes, a look about every 32 s covers the rest
+    if APP.with_borrow(|a| is_net(a.page) || a.page == HOME_PAGE && (netdata::changed() || a.ticks % 8 == 0)) {
         netdata::read();
     }
     unsafe { show_page(hwnd, false) }
@@ -24,7 +25,7 @@ pub(crate) fn fill(i: usize) {
     if APP.with_borrow(|a| a.pages.get(i).is_none_or(|p| !p.rows.is_empty())) {
         return;
     }
-    if i == NET_PAGE {
+    if is_net(i) || i == HOME_PAGE {
         netdata::read();
     }
     let rows = pages_for(|j| j == i).swap_remove(i).rows; // outside the borrow, as in show_page
@@ -46,13 +47,10 @@ pub(crate) unsafe fn net_arrived(hwnd: HWND) {
         APP.with_borrow_mut(|a| (a.connecting, a.msg) = (None, None));
         unsafe { KillTimer(hwnd, 3) };
     }
-    if APP.with_borrow(|a| a.page == NET_PAGE && !a.home) {
+    if APP.with_borrow(|a| is_net(a.page) || a.page == HOME_PAGE) {
         let offline = data.is_some_and(|d| wifi_offline(&d.adapters, &d.networks));
         winrust_common::portal::update(offline);
         unsafe { show_page(hwnd, false) }
-    } else {
-        let rows = network_rows();
-        APP.with_borrow_mut(|a| if let Some(p) = a.pages.get_mut(NET_PAGE) { p.rows = rows });
     }
 }
 
@@ -70,9 +68,7 @@ unsafe fn show_page(hwnd: HWND, repaint: bool) {
                 if let Some(p) = a.pages.get_mut(page) {
                     p.rows = rows;
                 }
-                // the overview and the pages of cards light up a card, not a row
-                let cards = a.home || a.page == SECURITY_PAGE && security::is_home() || a.page == TOPBAR_PAGE && topbar_opts::is_home();
-                a.hover = a.hover.filter(|&i| cards || a.pages.get(a.page).is_some_and(|p| i < p.rows.len()));
+                a.hover = a.hover.filter(|&i| a.pages.get(a.page).is_some_and(|p| i < p.rows.len()));
             }
         });
         if same {
@@ -84,7 +80,39 @@ unsafe fn show_page(hwnd: HWND, repaint: bool) {
     }
 }
 
-/// Opens page `i` (the pages that change by themselves are read fresh).
+thread_local! {
+    /// The settings pages opened last, the newest first.
+    static RECENT: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn recent() -> Vec<usize> { RECENT.with_borrow(Clone::clone) }
+
+/// Opens page `i` and remembers the one before it for the back arrow.
+pub(crate) unsafe fn open_page(hwnd: HWND, i: usize) {
+    APP.with_borrow_mut(|a| if a.page != i {
+        a.back.push(a.page);
+        if a.back.len() > 64 { a.back.remove(0); }
+    });
+    if !tree::SIDEBAR.contains(&i) {
+        RECENT.with_borrow_mut(|r| {
+            r.retain(|&p| p != i);
+            r.insert(0, i);
+            r.truncate(3);
+        });
+    }
+    unsafe { goto(hwnd, i) };
+}
+
+/// Back to what was on screen before: the page a part belongs to, else the page opened before this one.
+pub(crate) unsafe fn go_back(hwnd: HWND) {
+    unsafe {
+        cancel_night_drag(hwnd);
+        if close_subview(hwnd) { return; }
+        if let Some(page) = APP.with_borrow_mut(|a| a.back.pop()) { goto(hwnd, page); }
+    }
+}
+
+/// Shows page `i` (the pages that change by themselves are read fresh).
 pub(crate) unsafe fn goto(hwnd: HWND, i: usize) {
     unsafe {
         cancel_night_drag(hwnd);
@@ -96,7 +124,7 @@ pub(crate) unsafe fn goto(hwnd: HWND, i: usize) {
         }
         APP.with_borrow_mut(|a| {
             (a.pick, a.armed, a.found) = (None, None, None);
-            (a.page, a.scroll, a.hover, a.home) = (i, 0, None, false);
+            (a.page, a.scroll, a.hover, a.keyed) = (i, 0, None, None);
             a.app_query.clear();
             a.app_query_auto = false;
             if i == APPS_PAGE {
@@ -107,7 +135,7 @@ pub(crate) unsafe fn goto(hwnd: HWND, i: usize) {
                 security::forget();
             }
             if i == TOPBAR_PAGE {
-                topbar_opts::go_cards();
+                topbar_opts::views::go_home();
             }
         });
         if bt::picker_open() { bt::fold(); }
@@ -116,19 +144,16 @@ pub(crate) unsafe fn goto(hwnd: HWND, i: usize) {
         fx::FX.with_borrow_mut(|f| f.enter());
         match i {
             APPS_PAGE => {
-                if !mini::active() { open_app_search(hwnd); }
+                open_app_search(hwnd);
                 ext::read_programs(ping);
             }
             0 => bright::refresh(ping),
-            NET_PAGE => {
-                wifi::scan();
-                hotspot::refresh(ping);
-            }
+            WIFI_PAGE => wifi::scan(),
+            HOTSPOT_PAGE => hotspot::refresh(ping),
             BT_PAGE => bt::refresh(ping),
-            WALL_PAGE => wall::lock::refresh(ping),
-            WINRUST_UPDATE_PAGE => maybe_auto_check_winrust(),
-            2 => {
-                power_cache::refresh_power(ping_page);
+            LOCK_PAGE => wall::lock::refresh(ping),
+            2 => power_cache::refresh_power(ping_page),
+            STORAGE_PAGE => {
                 power_cache::refresh_drives(ping_page);
                 ext::measure_temp(ping);
                 ext::measure_bin(ping);
@@ -149,12 +174,9 @@ pub(crate) unsafe fn start_drag(hwnd: HWND, dial: Dial, l: i32, r: i32, x: i32) 
     unsafe { SetCapture(hwnd) };
 }
 
-/// Returns to the parent page without leaving Settings.
+/// Closes what a page shows of its own: the search for devices, a part of Security or of the taskbar's options.
 pub(crate) unsafe fn close_subview(hwnd: HWND) -> bool {
     let closed = APP.with_borrow(|a| {
-        if a.home {
-            return false;
-        }
         if a.page == BT_PAGE && bt::picker_open() {
             bt::fold();
             return true;
@@ -179,48 +201,12 @@ pub(crate) unsafe fn close_subview(hwnd: HWND) -> bool {
     closed
 }
 
-/// Back to the overview or the parent of a nested page.
-pub(crate) unsafe fn go_home(hwnd: HWND) {
-    unsafe {
-        cancel_night_drag(hwnd);
-        if close_subview(hwnd) {
-            return;
-        }
-        if mini::back() { mini::restore_mini(hwnd); return; }
-        close_prompt(hwnd);
-        let search = GetDlgItem(hwnd, APP_SEARCH);
-        if !search.is_null() {
-            SetFocus(hwnd);
-            DestroyWindow(search);
-        }
-        APP.with_borrow_mut(|a| {
-            (a.pick, a.armed) = (None, None);
-            (a.scroll, a.hover, a.home) = (0, None, true);
-            a.app_query.clear();
-            a.app_query_auto = false;
-        });
-        bt::fold();
-        overview::read_display();
-        overview::refresh();
-        bright::refresh(ping);
-        fx::FX.with_borrow_mut(|f| f.enter());
-        InvalidateRect(hwnd, null(), 0);
-    }
-}
-
-
-/// The most the view on screen (the overview, the Security cards or the rows of a page) can be scrolled (logical px) in a
-/// client area `cw` x `ch` (device px).
+/// The most the page can be scrolled (logical px) in a client area `cw` x `ch` (device px).
 pub(crate) fn view_max(a: &App, cw: i32, ch: i32) -> i32 {
-    if a.home {
-        overview::max_scroll(cw, ch, a.dpi)
-    } else if a.page == SECURITY_PAGE && security::is_home() {
-        security::home_max_scroll(cw, ch, a.dpi.max(1))
-    } else if a.page == TOPBAR_PAGE && topbar_opts::is_home() {
-        topbar_opts::home_max_scroll(cw, ch, a.dpi.max(1))
-    } else {
-        max_scroll(a.pages.get(a.page).map_or(&[][..], |p| p.rows.as_slice()), ch * 96 / a.dpi.max(1))
-    }
+    let (l, r) = col(cw, a.dpi.max(1));
+    set_width((r - l) * 96 / a.dpi.max(1));
+    max_scroll(a.pages.get(a.page).map_or(&[][..], |p| p.rows.as_slice()), ch * 96 / a.dpi.max(1))
+
 }
 
 pub(crate) unsafe fn clamp_scroll(hwnd: HWND, by: i32) {
@@ -229,7 +215,7 @@ pub(crate) unsafe fn clamp_scroll(hwnd: HWND, by: i32) {
         GetClientRect(hwnd, &mut rc);
         APP.with_borrow_mut(|a| {
             a.scroll = (a.scroll + by).clamp(0, view_max(a, rc.right, rc.bottom));
-            a.nav_scroll = a.nav_scroll.clamp(0, sidebar::max_scroll(&sidebar::entries(&a.pages, &a.nav_query), rc.bottom * 96 / a.dpi.max(1)));
+            a.nav_scroll = a.nav_scroll.clamp(0, sidebar::max_scroll(sidebar::entries().len(), rc.bottom * 96 / a.dpi.max(1)));
         });
     }
 }

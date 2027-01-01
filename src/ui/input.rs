@@ -27,9 +27,6 @@ pub(crate) unsafe fn hit(hwnd: HWND, lp: isize) -> Option<usize> {
     if inside(lang_box()) {
         return Some(ID_LANG);
     }
-    if update::NEWER.lock().unwrap().is_some() && inside(update_box()) {
-        return Some(ID_UPDATE);
-    }
     let st = State::read();
     if let Some(h) = hit_topbar(&st, inside) {
         return Some(h);
@@ -142,7 +139,6 @@ pub(crate) unsafe fn click(hwnd: HWND, id: usize) {
     }
     match (PAGE.get(), id) {
         (_, ID_LANG) => { INFO_OPEN.set(None); open_lang_list(hwnd); HOVER.set(None); repaint(); }
-        (_, ID_UPDATE) => { let _ = Command::new(winrust_common::launch::system_program("explorer.exe")).arg(format!("{}/latest", update::BASE)).spawn(); }
         (_, ID_SHORTCUTS) => { let _ = winrust_common::shortcuts::open_tool(None); }
         (0, ID_VIEW_DESK) => { VIEW_MODE.set(ViewMode::Desktop); INFO_OPEN.set(None); LIST_DRAG.set(None); HOVER.set(None); repaint(); }
         (0, ID_VIEW_LIST) => { VIEW_MODE.set(ViewMode::List); INFO_OPEN.set(None); list_view::clamp_scroll(0, UPD_ONLY.get()); HOVER.set(None); repaint(); }

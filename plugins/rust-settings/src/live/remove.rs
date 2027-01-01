@@ -1,8 +1,9 @@
 //! Removing user-owned live wallpaper videos strictly inside `own_dir()`.
 
 use super::{RUN, RUN_NAME, engine, engine::engine_stop_if, is_video, own_dir};
-use crate::{App, ROW_H, ROWS_TOP, sys};
+use crate::{ROW_H, sys};
 use std::path::{Path, PathBuf};
+use windows_sys::Win32::Foundation::RECT;
 use winrust_common::live_wallpaper::Live;
 
 const SHARING_VIOLATION: i32 = 32;
@@ -141,11 +142,11 @@ pub fn remove(path: &Path) -> Result<(), String> {
     ).map(|_| ())
 }
 
-/// Whether the pointer (`x`, `y` device px) is on the trash button of picture `c` in the line whose first row is `row`.
-pub(crate) fn remove_hit(a: &App, cw: i32, row: usize, c: usize, x: i32, y: i32) -> bool {
-    let p = |v: i32| (v as f64 * (a.dpi as f64 / 96.0)) as i32;
-    let (l, r) = crate::draw::col(cw, a.dpi);
-    let b = super::trash(super::tile(l, r, p(ROWS_TOP + ROW_H * row as i32) - p(a.scroll), c, a.dpi), a.dpi);
+/// Whether the pointer (`x`, `y` device px) is on the trash button of picture `c`. `place`: the line's row under it, the first
+/// (`half` 0) or the second one of the two a line takes.
+pub(crate) fn remove_hit(place: RECT, half: u8, c: usize, x: i32, y: i32, dpi: i32) -> bool {
+    let top = place.top - ROW_H * half as i32 * dpi / 96;
+    let b = super::trash(super::tile(place.left, place.right, top, c, dpi), dpi);
     x >= b.left && x < b.right && y >= b.top && y < b.bottom
 }
 
@@ -216,16 +217,16 @@ mod tests {
 
     #[test]
     fn the_trash_button_is_the_corner_of_its_picture() {
-        let mut a = App { dpi: 96, ..App::default() };
-        let (l, r) = crate::draw::col(940, 96);
-        let second = l + (r - l) / super::super::PER_LINE as i32 * 2; // the right end of the second picture's column
-        let hit = |a: &App, row, c, x, y| remove_hit(a, 940, row, c, x, y);
-        assert!(hit(&a, 0, 1, second - 24, ROWS_TOP + 20));
-        assert!(!hit(&a, 0, 1, second - 60, ROWS_TOP + 20), "the picture itself is a play click");
-        assert!(!hit(&a, 0, 1, second - 24, ROWS_TOP + 60), "below the button");
-        assert!(!hit(&a, 0, 0, second - 24, ROWS_TOP + 20), "another picture");
-        assert!(hit(&a, 2, 1, second - 24, ROWS_TOP + ROW_H * 2 + 20));
-        a.scroll = ROW_H;
-        assert!(hit(&a, 2, 1, second - 24, ROWS_TOP + ROW_H + 20), "it scrolls with the page");
+        for dpi in [96, 120, 144] {
+            let p = |v: i32| v * dpi / 96;
+            let first = RECT { left: p(300), top: p(700), right: p(940), bottom: p(700 + ROW_H) };
+            let second = RECT { top: first.bottom, bottom: first.bottom + p(ROW_H), ..first };
+            let end = first.left + (first.right - first.left) / super::super::PER_LINE as i32 * 2; // the right end of the second picture's column
+            assert!(remove_hit(first, 0, 1, end - p(24), first.top + p(20), dpi));
+            assert!(!remove_hit(first, 0, 1, end - p(60), first.top + p(20), dpi), "the picture itself is a play click");
+            assert!(!remove_hit(first, 0, 0, end - p(24), first.top + p(20), dpi), "another picture");
+            assert!(!remove_hit(second, 1, 1, end - p(24), second.top + p(8), dpi), "below the button");
+            assert!(!remove_hit(second, 1, 1, end - p(24), second.top + p(20), dpi), "the second row starts no second button");
+        }
     }
 }

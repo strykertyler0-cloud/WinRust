@@ -118,13 +118,40 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
             InvalidateRect(hwnd, null(), 0);
         }
         Cmd::OpenPage(p) => {
-            goto(hwnd, p);
+            open_page(hwnd, p);
+            return;
+        }
+        Cmd::BarView(_) | Cmd::SecView(_) => {
+            match c {
+                Cmd::BarView(v) => topbar_opts::views::show(v),
+                Cmd::SecView(v) => security::show(v),
+                _ => {}
+            }
+            APP.with_borrow_mut(|a| { (a.scroll, a.hover, a.keyed, a.armed, a.found) = (0, None, None, None, None); });
+            fx::FX.with_borrow_mut(|f| f.enter());
+            refresh_page(hwnd);
+            return;
+        }
+        Cmd::Startup(scope, name) => {
+            let on = !winrust_common::startup::is_approved(scope, &name);
+            if winrust_common::startup::set_approved(scope, &name, on).is_err() {
+                say(trf!("rust_settings.startup_needs_admin", label));
+            }
+        }
+        Cmd::StartupTask(key) => {
+            // 2: allowed to start, 1: turned off by the user
+            let on = sys::dword(HKEY_CURRENT_USER, &key, "State") == Some(2);
+            if !sys::set_hkcu_dword(&key, "State", if on { 1 } else { 2 }) { say(tr!("rust_settings.could_not_change").into()); }
+        }
+        Cmd::ClearClipboard => say(if tweaks::clear_clipboard(hwnd) { tr!("rust_settings.clipboard_cleared") } else { tr!("rust_settings.clipboard_busy") }.into()),
+        Cmd::HiddenWifi => {
+            open_prompt(hwnd, Prompt::Ssid);
             return;
         }
         Cmd::BarAction(id) => {
             if id == 6 && !once_more(label) { return; }
             if id == 1 {
-                topbar_opts::cards::open_bar_menu();
+                topbar_opts::views::show(topbar_opts::views::TopbarView::BarMenu);
                 APP.with_borrow_mut(|a| { (a.scroll, a.hover, a.armed) = (0, None, None); });
                 refresh_page(hwnd);
                 return;
@@ -233,17 +260,6 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                             say(tr!("rust_settings.the_bluetooth_file_transfer_wizard_fsqui").into());
                         }
                     }
-                    Cmd::WinRustUpdate => check_winrust_for_channel(),
-                    Cmd::WinRustApply(ver) => run_winrust_apply(ver.clone()),
-                    Cmd::WinRustRestart(id) => run_winrust_restart(Some(id)),
-                    Cmd::WinRustRestartAll => run_winrust_restart(None),
-                    Cmd::WinRustDevRetry => retry_dev_plugin_refresh(),
-                    Cmd::WinRustDevDownload => download_dev_build(hwnd),
-                    Cmd::WinRustDevOpenUrl(url) => open_dev_url(&url),
-                    Cmd::WinRustDevOpenFolder(dir) => open_dev_folder(&dir),
-                    Cmd::WinRustDevInstallSigned(sha, rid) => install_signed_dev(sha, rid),
-                    Cmd::WinRustDevInstallUnsigned => install_unsigned_dev(hwnd),
-                    Cmd::WinRustDevReturnStable => toggle_dev_channel(hwnd),
                     Cmd::Check => {
                         wu::check(ping);
                         ping();

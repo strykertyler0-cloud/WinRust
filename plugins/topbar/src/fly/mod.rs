@@ -156,6 +156,8 @@ enum Act {
     NoteClear,
     App(usize), // index into the filtered list
     StartLetter(usize), // fixed first-letter navigation rail of the grouped All list
+    StartView,   // the button of the "All" heading: list or grid
+    PinsAll,     // the button of the "Pinned" heading: every tile, or the first rows
     StartScroll, // the strip of Start’s scrollbar
     LetterHeader(usize), // clickable Start All-apps letter header: opens the letter-jump grid
     JumpLetter(usize), // enabled cell in the Start letter-jump grid
@@ -165,13 +167,12 @@ enum Act {
     PinGroupTitle, // editable group title inside an open Pinned Group card
     PinGroupMember(usize), // member tile inside an open Pinned Group card
     Power(u8),  // 0 lock, 1 sleep, 2 restart, 3 shut down, 4 hibernate
-    PowerMenu,   // Win7 Start: the shut-down button's arrow opens the power menu
-    PowerMenuClose, // Win7 Start: a click beside the open power menu closes it
+    PowerMenu,   // Start's power button (Win7: the arrow of the shut-down button) opens the power menu
+    PowerMenuClose, // a click beside the open power menu closes it
     PowerGo(u8), // the question that follows a power button: yes
     PowerNo,     // ...and no
     Media(u8),  // quick settings' player: 0 previous, 1 play / pause, 2 next
     Keyboard,   // the on-screen keyboard button in the Start search field
-    Store,      // the mod store banner, always at the top of Start
     Fav(usize), // a favourite of Start's quick access row (macOS style): index into APPS
     Link(u8),   // a place or a tool at the right of Start (macOS style): index into START_LINKS
     Tool(i32),  // Win7 tools dropdown: the bar key of the tool (SEARCH, TASKVIEW, TRASH, GEAR)
@@ -192,10 +193,10 @@ const ICON_TIMER: usize = 7; // icons that finished loading are shown together, 
 const RECLAIM_TIMER: usize = 8; // reclaims focus from stock Start when it briefly steals activation
 const WIFI_RESIZE_TIMER: usize = 10; // applies a Wi-Fi panel resize deferred after a switch press (#4473)
 const WM_APP_APPS: u32 = WM_APP + 21;
-/// Start's height below its app list: the gap and the power buttons.
-const START_FOOT: i32 = 112;
+/// Start's height below its app list.
+const START_FOOT: i32 = FOOT;
 const GRID_COLS: usize = 6;
-const GRID_H: i32 = 82;
+const GRID_H: i32 = 90;
 
 const GROUP: &str = "group:";
 static OPEN_GROUP: Mutex<String> = Mutex::new(String::new());

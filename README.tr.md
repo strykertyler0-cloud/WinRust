@@ -100,10 +100,6 @@ Windows Search isteğe bağlıdır. Bu hizmetin çıkarıldığı sadeleştirilm
 
 Kullanıcı Hesabı Denetimi (UAC) **başka bir yöneticinin** parolasını isterse kullanıcıya özel ayarlar yine oturum açmış kullanıcıya uygulanır. Bunlara başlangıç girdileri, zamanlanmış görevler, PowerShell profili ve arama izinleri dahildir. Kurulum programı oturum açan kullanıcıyı belirleyemezse hiçbir değişiklik yapmadan durur.
 
-**Otomatik güncellemeler.** İlk kurulumdan sonra `WinRust-update` adlı zamanlanmış görev, SYSTEM hesabıyla UAC istemi göstermeden sistem açılışında ve çevrimiçiyken her saat başı son sürümü denetler (`rs-du`’nun 30 günlük karantina temizliğini de arka planda başlatır). Yeni `WinRust.exe` dosyasını ve sürümle ayrıca dağıtılan programları indirir. Her dosyayı proje anahtarıyla imzalanmış dosya listesine göre doğrular. Değiştirilmiş veya imzasız sürümleri reddeder. Yeni `WinRust.exe` yalnızca önceden kurulmuş ve pakettekinden farklı olan dosyaları değiştirir. Açık programlar bir sonraki çalıştırmada, örneğin oturum açıldığında veya bilgisayar yeniden başlatıldığında yeni sürüme geçer. Tarifeli bir bağlantıda (örneğin telefonun mobil etkin noktasında) bir sürümü indirmeden önce sorar. Günlük için `%ProgramData%\plugin-launcher\install.log` dosyasındaki `autoupdate:` satırlarına bakın. Otomatik güncellemeleri kapatmak için Görev Zamanlayıcı’da `WinRust-update` görevini devre dışı bırakın. **WinRust’ı kaldır** seçeneği bu görevi siler.
-
-**Güncel `main` derlemeleri.** Bir sonraki sürümden önce birleştirilmiş düzeltmeleri denemek için her `main` gönderiminde **Actions → `build`** altında yüklenen **`WinRust`** (x64) ve **`WinRust-arm64`** paketlerini indirebilirsiniz. Ayrıca **WinRust Ayarları → WinRust Güncellemeleri** veya **WinRust Updater** içinde **Geliştirici derlemelerini al** seçeneğini (varsayılan olarak kapalı) açabilirsiniz. Denetimler anonimdir. Otomatik güncelleme açık ve yalnızca bildirim kapalıysa imzası doğrulanan derlemeler otomatik yüklenir. İmzasız Actions derlemeleri yönetici izni olmadan Git Credential Manager ile indirilir. Her kurulum onay gerektirir. Kapatırken imzalı kararlı sürümü geri yükleyebilir veya sonraki kararlı sürümü bekleyebilirsiniz.
-
 **Elle güncelleme.** Sürümler sayfasından yeni `WinRust.exe` dosyasını indirin, yönetici olarak çalıştırın ve ilk sayfada **Güncelle… (Update…)** düğmesine basın. Düğme, kurulu bileşenlerden en az biri pakettekinden farklıysa görünür. Farklı bileşenler işaretlidir. Değişmesini istemediklerinizin işaretini kaldırıp **Güncelle** düğmesine basın. Ayarlarınız ve Windows’un kaydedilmiş ilk değerleri korunur.
 
 **Dil seçimi.** Kurulum programı İngilizce açılır. Pencerenin köşesindeki açılır menüden **Türkçe** seçebilirsiniz. Desteklenen diller İngilizce, Rusça, Japonca, Brezilya Portekizcesi, Basitleştirilmiş Çince, Çekçe, İspanyolca, Almanca, Fransızca, Türkçe, Geleneksel Çince (Tayvan), Korece, Ukraynaca, Arapça ve Lehçedir. Çevirisi eksik metinler İngilizce görünür. Aynı listeye çubuktaki dişli simgesinden **Bar settings → Language** (Çubuk ayarları → Dil) veya rust-settings uygulamasında **Kişiselleştirme → Arayüz dili** üzerinden ulaşabilirsiniz.
@@ -145,9 +141,9 @@ Kaldırma sırasında `rust-explorer`, hizmetlerin başlangıç ayarlarını ve 
 
 Alt+Boşluk ile tüm NTFS sürücülerinde dosya arayın. topbar kuruluysa Win+R, geçmiş ve Tab ile klasör tamamlama özelliklerini içeren Çalıştır modunu açar. Ctrl+Shift+Enter komutu yönetici olarak çalıştırır. Win+S aramayı açar; Win+Q etkin pencereyi kapatır (yapılandırılabilir).
 
-Dosya sonuçlarının üzerinde hesap makinesi (`2+2*2` yazın, Enter ile sonucu kopyalayın), ada göre Windows araçları ve ayarları, program sonlandırma (`kill <name>`) ve mod komutları görünür.
+Dosya sonuçlarının üzerinde hesap makinesi (`2+2*2` yazın, Enter ile sonucu kopyalayın), ada göre Windows araçları ve ayarları ve program sonlandırma (`kill <name>`) görünür.
 
-**Mod mağazası** Başlat’ın üst kısmına sabitlenmiştir. `mods` yazarak da açabilirsiniz. Topluluğun WinRust mod dilinde hazırladığı modlar kısayollar, arama komutları, zamanlayıcılar, pencere, pil veya pano değişikliklerine verilen tepkiler, çubuk araçları ve metin kısaltmalarını genişletme işlevleri sunar. Modlar yalıtılmış ortamda çalışır. İzinler kurulumdan önce gösterilir. İncelenip imzalanan modlar **✓ Moderatör tarafından kontrol edildi** etiketi taşır. [Kendi modunuzu oluşturun](mods/README.md).
+
 
 - Sonuçlardan çıkarmak istediğiniz konumları `%APPDATA%\WinRust\search-exclude.txt` dosyasına satır başına bir tane yazın. `D:\Builds` klasörü ve içeriğini, `W:` tüm sürücüyü, `node_modules` ise her konumda bu adı taşıyan dosya ve klasörleri dışlar. Değişiklik bir sonraki aramada geçerlidir.
 - Bir sürücünün dizine eklenmesini durdurmak için Görev Zamanlayıcı’yı yönetici olarak açıp `rs-search-<letter>` görevini devre dışı bırakın. Güncelleme ve yeniden kurulum bu tercihi korur.
@@ -201,7 +197,7 @@ Windows 11 tarzı çubukta pencereler, saat, ses düzeyi ve menüler bulunur. Ex
 
 Değişiklikler hemen uygulanır. Ok tuşları, Enter, Tab ve Esc kullanılabilir. Uygulama düğmelerini sürükleyerek sıralayabilirsiniz. Başlat, uygulamaları Başlat menüsündeki klasörlerine göre gruplar. Sabitlenenler üstte, diğerleri listede kalır. Geniş arama alanına doğrudan yazabilirsiniz. Sonuçlar alanın üzerinde açılır. İşlemci ve bellek göstergeleri yerleşiktir. Her ek monitörün çubuğunda kendi bildirim simgeleri gösterilebilir. Bir pencereyi sürüklerken farenin orta tuşuna basarsanız pencere sonraki monitöre taşınır.
 
-Ayrıca çubukta çalan parçayı gösteren [View Bar Spotify](plugins/view-bar-spotify/README.md) aracını da kurar (`viewbar` açar, `viewbar off` kapatır).
+Ayrıca
 
 ### rust-explorer
 
@@ -253,7 +249,7 @@ Yalnızca dosya ve kısayol eklenir. Win+I ve çubuk menüleri WinRust Ayarları
 
 Başlat menüsündeki **WinRust Shortcuts** ile kayıtlı altı aracın (`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`) genel ve pencere içi kısayollarını görüntüleyip değiştirebilirsiniz. Tuş birleşimlerini kaydetme, çakışma denetimi, değişiklikleri anında uygulama ve varsayılanlara dönme desteklenir.
 
-Program dosyası, kısayol ve `%APPDATA%\WinRust\shortcuts.txt` eklenir. Standart Windows, iletişim kutusu ve kabuk kısayolları (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `Esc`, `Shift+Delete`, `Alt+Tab`, `Win+1..9,0 / Win+Shift+1..9,0` vb.), `wintools`, `rust-settings` ve `rust-search` mod kısayolları bilinçli olarak bu dosyanın dışında tutulur.
+Program dosyası, kısayol ve `%APPDATA%\WinRust\shortcuts.txt` eklenir. Standart Windows, iletişim kutusu ve kabuk kısayolları (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `Esc`, `Shift+Delete`, `Alt+Tab`, `Win+1..9,0 / Win+Shift+1..9,0` vb.), `wintools` ve `rust-settings` kısayolları bilinçli olarak bu dosyanın dışında tutulur.
 
 ### debloat
 
@@ -422,7 +418,6 @@ flowchart LR
     search["rust-search"]
     launcher["rs-launcher"]
     oxid["oxid-settings"]
-    spotify["view-bar-spotify"]
   end
 
   subgraph tools["Uygulamalar ve araçlar"]
@@ -449,7 +444,6 @@ flowchart LR
   topbar --> reshell
   topbar --> rsdu
   topbar --> oxid
-  topbar --> spotify
   explorer --> rsshell
   search --> launcher
   taskmgr --> rsdu
@@ -512,14 +506,12 @@ plugin-launcher update <plugin>|all
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes [--settings]
 plugin-launcher try [minutes]
-plugin-launcher autoupdate
 ```
 
 - `install` bir veya daha fazla eklenti adı alır. Varsayılan bileşenler için `all` kullanın. Normal kurulumda `--yes` olmadan yalnızca uyarılar yazdırılır.
 - `update`, Cargo ile oluşturulan `target\release` derlemesinde `payload\` dizininden yeniden kurulum yapar.
 - `rollback --yes` bütün bileşenleri kaldırır.
 - `try` çubuğu geçici klasörden varsayılan olarak 15 dakika çalıştırıp eski düzene döner.
-- `autoupdate`, `WinRust-update` görevinin yaptığı güncelleme denetimini hemen bir kez çalıştırır.
 
 Kurulumdan önce `plugin-launcher install rust-explorer topbar --dry-run --json` komutunu çalıştırın. Standart çıktıya `components` dizisi içeren tek bir JSON nesnesi yazılır. Her girdide 1’den başlayan sıra numarası (`order`), ad (`name`) ve uyarı (`warning`) bulunur. Örneğin `topbar` komutta ikinci sırada olsa bile listede `rust-explorer` bileşeninden önce görünür. `install` seçilen bileşenleri bu sırayla işler. Gerçek kurulumda zaten kurulu olanlar atlanır. Önizleme, kurulum programının dili dâhil hiçbir ayarı veya dosyayı değiştirmez. `--dry-run` ve `--json` seçeneklerini birlikte kullanın. Bu komuta `--yes` veya `--lang` eklemeyin.
 
@@ -537,10 +529,6 @@ Windows Gezgini’nin masaüstüne ihtiyaç duyan duvar kâğıdı uygulamaları
 2. `payload.txt` dosyasına bir satır ekleyin.
 3. Kurma ve kaldırma işlevlerini `src/install/<name>.rs` içinde tanımlayın. `src/install/mod.rs` dosyasına bir `mod` satırı ekleyin. Kaldırma sırasında geri yükleyebilmek için herhangi bir değişiklikten önce özgün değerleri kaydedin.
 4. `src/main.rs` içindeki `PLUGINS` tablosuna bir girdi ekleyin. Pencere, pencere yüksekliği ve komut satırı otomatik olarak güncellenir.
-
-## WinRust Mağazası
-
-WinRust proje verilerini saklamaz. Her proje kendi `winrust.toml` dosyasını, medya içeriklerini ve indirilebilir dosyalarını sağlar. WinRust yalnızca onaylanmış projelerin dizinini ve dosya özetlerini tutar. Onaylar belirli bir Git kaydına (commit) ve görselleri de kapsayan SHA-256 özetine bağlanır. Kurulum her zaman kullanıcı hesabı düzeyinde, yönetici yetkisi olmadan yapılır. [Teknik belirtime](docs/store.md) ve [örnek bildirim dosyasına](docs/examples/winrust.toml) bakabilirsiniz.
 
 ## Lisans
 

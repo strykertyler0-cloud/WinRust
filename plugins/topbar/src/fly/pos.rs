@@ -62,9 +62,12 @@ pub(super) fn power_rects(w: i32, h: i32) -> Vec<(RECT, Act)> {
     if asks_power() {
         // every power action asks first: the icons make room for the question's two buttons
         return vec![
-            (r(w - 16 - 100, h - 52, w - 16, h - 12), Act::PowerNo),
-            (r(w - 16 - 100 - 8 - 130, h - 52, w - 16 - 100 - 8, h - 12), Act::PowerGo(CONFIRM.get() as u8)),
+            (r(w - MARGIN - 100, h - 44, w - MARGIN, h - 12), Act::PowerNo),
+            (r(w - MARGIN - 238, h - 44, w - MARGIN - 108, h - 12), Act::PowerGo(CONFIRM.get() as u8)),
         ];
+    }
+    if !crate::start_mac() {
+        return if power_order().is_empty() { Vec::new() } else { vec![(power_button(w, h), Act::PowerMenu)] };
     }
     let pw = power_order();
     let n = pw.len() as i32;

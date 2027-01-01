@@ -163,6 +163,7 @@ fn main() {
     nwg::Font::set_global_default(Some(font));
 
     store::trim_history(10_080);
+    sys::empty_old_quarantine();
     let cfg = store::load();
     // `taskmgr /0 /startup` (так «Параметры» открывают автозагрузку) — сразу на эту страницу
     let startup_asked = ifeo.as_deref().is_some_and(|a| a.to_lowercase().contains("/startup"));

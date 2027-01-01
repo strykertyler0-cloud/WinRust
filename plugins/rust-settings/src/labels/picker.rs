@@ -6,6 +6,7 @@ use crate::*;
 /// Rows whose value is picked from a list (the others act on a click). Screen modes need a second screen.
 pub(crate) fn listed(op: Op) -> bool {
     if let Op::Appearance(setting) = op { return setting.listed(); }
+    if let Op::Tweak(id) = op { return tweaks::listed(id); }
     matches!(op, Op::Res | Op::Hz | Op::Orient | Op::Scale | Op::Monitor | Op::Plan | Op::PowerMode | Op::Screen | Op::Sleep | Op::Lid { .. } | Op::SaverAt | Op::OutDev | Op::InDev | Op::AppOut(_) | Op::UiLang | Op::CaelestiaMode | Op::Look(_) | Op::BarOpt(_) | Op::ExplorerOpt(_) | Op::PictureScreen | Op::PictureFit | Op::LiveScreen | Op::DnsAdapter | Op::DnsPreset | Op::IpMode)
         || (matches!(op, Op::Topology) && display::connected() > 1)
 }
@@ -17,6 +18,7 @@ pub(crate) fn choices(op: Op) -> Option<(Vec<String>, Option<usize>)> {
         Op::Look(id) => look::choices(id),
         Op::CaelestiaMode => look::caelestia::choices(),
         Op::Appearance(setting) => return setting.choices(),
+        Op::Tweak(id) => tweaks::choices(id),
         Op::BarOpt(id) => topbar_opts::choices(id),
         Op::ExplorerOpt(0) => explorer_opts::extension_choices(),
         Op::PictureScreen => backdrop::choices(),
@@ -95,6 +97,7 @@ pub(crate) unsafe fn choose(hwnd: HWND, op: Op, i: usize) {
             display::select_monitor(i);
             bright::refresh(ping);
         },
+        (Op::Tweak(id), _) if !tweaks::choose(id, i) => note(tr!("rust_settings.could_not_change").into()),
         (Op::Look(id), _) => look::choose(id, i),
         (Op::CaelestiaMode, _) => look::caelestia::choose(i),
         (Op::BarOpt(id), _) => topbar_opts::choose(hwnd, id, i),
@@ -187,7 +190,7 @@ pub(crate) fn pick_geom(a: &App, cw: i32, ch: i32) -> Option<(RECT, usize, bool)
     let p = |v: i32| (v as f64 * (a.dpi as f64 / 96.0)) as i32;
     let n = pk.items.len().min(PICK_MAX);
     let at = pk.at;
-    let (w, h) = ((at.right - at.left).clamp(p(200).min(cw), p(330)), p(12 + PICK_ROW * n as i32));
+    let (w, h) = ((at.right - at.left).clamp(p(180).min(cw), p(420)), p(12 + PICK_ROW * n as i32));
     let left = at.right - w;
     let down = at.bottom + h + p(12) <= ch || at.top - h < p(12);
     let top = if down { at.bottom + p(4) } else { at.top - h - p(4) };

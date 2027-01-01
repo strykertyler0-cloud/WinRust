@@ -3,7 +3,7 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 use crate::{sh, task_dialog::{self, FIRST_ID}, w, warn};
 use std::{cell::OnceCell, fs::File, io, os::windows::io::AsRawHandle, path::{Path, PathBuf}, ptr, sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc}, time::Duration};
-use winrust_common::{store::sha256_read, tr};
+use winrust_common::{hash::sha256_read, tr};
 use windows_sys::{core::PCWSTR, Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
     System::IO::CancelSynchronousIo,

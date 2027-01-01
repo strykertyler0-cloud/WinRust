@@ -85,11 +85,6 @@ pub(crate) fn taskview_shown() -> bool {
     if mac_dock() { i18n::style::glass_cfg().taskview } else { opt(Opt::NoTaskView) == 0 }
 }
 
-/// Effective Mod store banner visibility in Start for the current bar style.
-pub(crate) fn store_shown() -> bool {
-    if mac() { i18n::style::glass_cfg().store } else { opt(Opt::NoStore) == 0 }
-}
-
 /// Applies a bar-option change to Oxid's `GlassCfg` for settings shared with `glass.txt`.
 pub(crate) fn apply_glass_opt(cfg: &mut i18n::style::GlassCfg, o: Opt, v: u32, search_pill: bool, no_search: bool) -> bool {
     match o {
@@ -112,12 +107,6 @@ pub(crate) fn apply_glass_opt(cfg: &mut i18n::style::GlassCfg, o: Opt, v: u32, s
             cfg.taskview = next;
             true
         }
-        Opt::NoStore => {
-            let next = v == 0;
-            if cfg.store == next { return false; }
-            cfg.store = next;
-            true
-        }
         _ => false,
     }
 }
@@ -126,7 +115,6 @@ pub(crate) fn apply_glass_opt(cfg: &mut i18n::style::GlassCfg, o: Opt, v: u32, s
 pub(crate) fn sync_glass_opt(o: Opt, v: u32) {
     let active = match o {
         Opt::NoSearch | Opt::SearchPill | Opt::NoTaskView => mac_dock(),
-        Opt::NoStore => mac(),
         _ => false,
     };
     if !active { return; }
@@ -138,7 +126,7 @@ pub(crate) fn sync_glass_opt(o: Opt, v: u32) {
 }
 
 pub(crate) fn sync_glass_diffs(old: &[u32; OPTS.len()], next: &[u32; OPTS.len()]) {
-    for o in [Opt::NoSearch, Opt::SearchPill, Opt::NoTaskView, Opt::NoStore] {
+    for o in [Opt::NoSearch, Opt::SearchPill, Opt::NoTaskView] {
         let i = o as usize;
         if old[i] != next[i] { sync_glass_opt(o, next[i]); }
     }
@@ -194,7 +182,5 @@ mod tests {
         assert_eq!(cfg.search, 2);
         assert!(apply_glass_opt(&mut cfg, Opt::NoTaskView, 1, false, false));
         assert!(!cfg.taskview);
-        assert!(apply_glass_opt(&mut cfg, Opt::NoStore, 0, false, false));
-        assert!(cfg.store);
     }
 }

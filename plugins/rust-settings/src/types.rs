@@ -1,6 +1,6 @@
 //! Shared UI row, command, action, prompt, and geometry types for rust-settings.
 
-use crate::{audio, bright, ext, live, menu, net, overview, power, sidebar, wifi, wu};
+use crate::{audio, bright, ext, live, menu, net, power, security, sidebar, topbar_opts, tweaks, wifi, wu};
 use windows_sys::Win32::Foundation::RECT;
 
 pub(crate) enum Row {
@@ -40,17 +40,39 @@ pub(crate) enum Row {
     Swatches(u8),
     /// One of the four slots of the wallpaper's picture, drawn like `Arrange`.
     Preview(u8),
-    /// Wraps a row with a muted second-line description inside `ROW_H`.
+    /// Wraps a row with a muted second line: what it does.
     Hint(Box<Row>, String),
+    /// The top of a page: what it is about, with a picture (title, line below it).
+    Hero(Hero, String, String),
+    /// The heading inside a card of Home (title, line below it); the `Sub` rows after it are in the same card.
+    Title(String, String),
+    /// A row that belongs to the card above it.
+    Sub(Box<Row>),
+    /// Home in a wide window: what follows stands in a second column beside the rows since the hero.
+    Aside,
     /// Topbar live preview (`kind`: 0 clock, 1 island, 2 bar, 3 buttons) or 4-card position picker.
     BarPreview(u8, u8), BarPosition(u8), PowerOrder, BarMenuItem(u8, bool, bool), CtxMenuItem(usize, bool, bool, String, bool),
 }
+
+/// The picture of a `Row::Hero`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Hero {
+    Device,
+    /// The device with the network beside it.
+    Home,
+    Net,
+    Account,
+    Clock,
+}
+
 /// What a slider sets.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Dial {
     Sound(audio::Src),
     Bright,
     Night,
+    /// A slider of `tweaks`.
+    Tweak(u8),
 }
 
 impl Dial {
@@ -59,6 +81,7 @@ impl Dial {
             Dial::Sound(src) => audio::volume(src),
             Dial::Bright => bright::level(),
             Dial::Night => winrust_common::night_light::level(),
+            Dial::Tweak(id) => tweaks::level(id),
         }
     }
     pub(crate) fn set(self, v: f32, dragging: bool) {
@@ -66,9 +89,7 @@ impl Dial {
             Dial::Sound(src) => audio::set_volume(src, v),
             Dial::Bright => bright::set(v),
             Dial::Night => { winrust_common::night_light::set_level((v * 100.0).round() as u32, dragging); }
-        }
-        if self == Dial::Sound(audio::Src::Out) {
-            overview::set_volume(v);
+            Dial::Tweak(id) => tweaks::set_level(id, v),
         }
     }
 }
@@ -107,8 +128,6 @@ pub(crate) enum Op {
     Plan,
     PowerMode,
     Radio,  // Wi-Fi on/off
-    Hidden, // asks for the name of a hidden network
-    Nop, // a live value that does nothing when clicked
     OutDev, // playback device
     InDev,  // recording device
     AppOut(u32), // the playback device of one app (its process)
@@ -123,7 +142,8 @@ pub(crate) enum Op {
     HotName, // asks for the hotspot's network name
     HotPass, // asks for the hotspot's password
     UiLang, // the language of every WinRust program
-    MiniButton,
+    Tweak(u8), // a switch or a list of `tweaks`
+    Permission(u8), // whether apps may use something, see `tweaks`
     Look(u8), Aurora, Terminal, // WinRust look settings (look.rs), the Aurora backdrop toggle (glass/back.rs), the WinRust look in Windows Terminal
     Appearance(crate::look::Appearance),
     CaelestiaMode, // light, dark or auto, only under the Caelestia style
@@ -131,11 +151,6 @@ pub(crate) enum Op {
     BarOpt(u8), // a %APPDATA% choice of topbar, see topbar_opts
     BarFlag(u8), StartList, StartGroups, // topbar flag; Start list and letter groups
     ExplorerOpt(u8), ExplorerFlag(u8), // rust-explorer options, see explorer_opts
-    WinRustAutoUpdate, // turns WinRust's scheduled auto-update on/off
-    WinRustNotifyOnly, // switch between silent auto-install and notify-before-install
-    WinRustDevChannel, // opt-in Developer update channel toggle
-    WinRustDevAuto, // Developer auto-update toggle (independent from Stable)
-    WinRustDevNotify, // Developer notify-before-install toggle
     PictureScreen, PictureFit, LiveScreen, // which display "Choose a picture…", its fit mode, and the video rows act on
     LiveVolume,
     LiveSpeed,
@@ -155,17 +170,6 @@ pub(crate) enum Cmd {
     Vpn(ext::Vpn),
     CleanTemp,
     EmptyBin,
-    WinRustUpdate, // check for a newer WinRust without admin rights
-    WinRustApply(String), // apply a detected WinRust update in-place inside Settings (asks UAC)
-    WinRustRestart(&'static str), // restart one stale updated component in-place
-    WinRustRestartAll, // restart all stale updated components in-place
-    WinRustDevRetry, // retry local plugin refresh without downloading
-    WinRustDevDownload, // interactive unelevated GCM download + verification
-    WinRustDevOpenUrl(String), // open allowlisted GitHub commit or Git download URL
-    WinRustDevOpenFolder(String), // open verified dev download directory
-    WinRustDevInstallSigned(String, u64), // install verified signed rolling dev build
-    WinRustDevInstallUnsigned, // explicit per-build confirmed install of downloaded unsigned artifact
-    WinRustDevReturnStable, // switch back to Stable from Developer section
     /// The uninstall command and the program's icon (file, index).
     Uninstall(String, Option<(String, i32)>),
     BtPair(String),
@@ -196,6 +200,14 @@ pub(crate) enum Cmd {
     RemoveVideo(String),
     ResetColors,
     OpenPage(usize),
+    BarView(topbar_opts::views::TopbarView), // a page of its own under Taskbar
+    SecView(security::SecView), // a page of its own under Windows Security
+    /// Lets a program start with Windows, or not (from where, its name there).
+    Startup(winrust_common::startup::Scope, String),
+    /// The same for an app of the Store: its key.
+    StartupTask(String),
+    ClearClipboard,
+    HiddenWifi, // asks for the name of a hidden network
     BarAction(u8),
     CtxMenuAction(u8),
     UiFont,
@@ -298,21 +310,24 @@ pub(crate) enum Act {
     Menu(String, bool),
     /// Opens or closes the details of a right-click menu handler.
     MenuToggle(String),
-    Home,
+    Back,
+    /// A line of the sidebar.
     Nav(sidebar::Nav),
-    Part(usize, overview::Part, RECT),
+    /// A place above in the title: how many steps up.
+    Up(usize),
+    /// The search field, or a line of what it found.
+    Search,
+    Found(usize),
     Track(i32),
     Flip(&'static str, &'static str, u32),
     Do(Op),
     Pick(Op, usize, RECT), // open the list of values of the row at this index and place
-    Slide(Dial, i32),
+    Slide(Dial, i32, i32, i32), // where it was pressed, and the ends of its bar
     Cmd(Cmd),
     Arr(i32, i32),
-    Gallery(i32, u8), // x and the gallery row
+    Gallery(i32, i32, i32, u8), // x, the ends of the row, and the gallery row
     Swatch(i32),
     Wifi(wifi::Net),
     Adapter(String),
-    SecCard(usize),
-    TopbarCard(usize),
     BarPos(i32), PowerPill(i32), BarMenuChip(u8, bool, i32), CtxMenuChip(usize, bool, i32),
 }

@@ -22,9 +22,8 @@ Use it with `#[macro_use] extern crate winrust_common;` at the crate root.
 | `version.rs` | OS version & UBR detection (`windows_version()` via `ntdll!RtlGetVersion` + `UBR` registry fallback, `windows_build()`, `win11()`, `windows_build_at_least()`, pure `build_ubr_at_least()`) |
 | `style/` | UI style (`style.txt`), cache, bar/palette/glass/themes/backdrop/aurora/fonts, light or dark popup menus, Windows-looks colours, DWM dark title bar (`dwm.rs`), the 98 / 7 bevels and gloss (`mod.rs`, `aurora.rs`, `storage.rs`, `cache.rs`, `bar.rs`, `palette.rs`, `glass.rs`, `themes.rs`, `backdrop.rs`, `corners.rs`, `dwm.rs`, `fonts.rs`, `menus.rs`, `windows_looks.rs`, `classic.rs`, `caelestia_ini.rs`, `scheme.rs` + `scheme/make.rs`: Caelestia's settings file and wallpaper colours). `style()` is what this program shows (`own.rs`: rust-explorer can have its own), `bar_style()` what the bar shows |
 | `shortcuts/` | centralized keyboard shortcut registry (`%APPDATA%\WinRust\shortcuts.txt`), `get`/`cached`/`reload`, conflict checks (`mod.rs`, `catalog.rs`, `store.rs`). Guide: `docs/agents/shortcuts.md` |
-| `dev_updates/` | anonymous GitHub Actions discovery for `HuhDept/WinRust` `main` push builds, unelevated GCM token flow, verified WinHTTP artifact download, and shared dialog specs (`mod.rs`, `discovery.rs`, `download.rs`, `gcm.rs`, `winhttp.rs`, `dialogs.rs`) |
 | `dialog/` | shared WinRust themed modal dialogs and DPI-aware layout (`dialog.rs`, `dialog/{glass,paint,ui}.rs`) |
-| `install/`, `store/` | WinRust install/update/stale-copy/channel helpers (`install/{mod,channel,close,notify,stale,transition,updates}.rs`) and Store package index/install (`store/{mod,index,install}.rs`) |
+| `install/` | where WinRust is installed and files only administrators may write (`install/{mod,owned,paths}.rs`) |
 | `reg.rs`, `startup.rs`, `svc.rs`, `proc.rs` | registry, Run/StartupApproved helpers, services, processes without starting `reg.exe` / `sc.exe` / PowerShell |
 | `journal.rs` | format of the installer's change journal (old value first); pure, with tests |
 | `mft/` (`mod.rs`, `read.rs`, `plan.rs`, `io.rs`, `walk.rs`, `runs.rs`) | NTFS MFT reader, data-run decoding, HDD LCN-sorted coalesced read planning (`mft/plan.rs`) and QD=2 `OVERLAPPED` + `FILE_FLAG_NO_BUFFERING` I/O (`mft/io.rs`), plus directory-walk fallback for ReFS/other file systems (rust-search, wiztree, rs-du) |
@@ -46,7 +45,6 @@ Use it with `#[macro_use] extern crate winrust_common;` at the crate root.
 | `crash.rs` | `log_panics(name)`, first in `main`: writes a panic to `%LOCALAPPDATA%\WinRust\<name>-crash.log` |
 | `vulkan.rs` | `avoid()`: a Vulkan driver crashed one of our programs before, or is an old Intel one known to crash, so rust-glass draws without Vulkan (#1727); notes a crash in `%LOCALAPPDATA%\WinRust\vulkan-crash.txt` |
 | `terminal.rs` | the WinRust look in Windows Terminal (a JSON fragment under %LOCALAPPDATA%, the scheme follows `style::broadcast`) and the logo greeting in cmd (`rust-settings --fetch`, through `Command Processor\AutoRun`) |
-| `mods.rs` | `.txt` mods (see `mods/README.md`) |
 | `edits.rs` | Ctrl+Backspace for a plain `EDIT` field, which would type a small box instead |
 | `brightness.rs` | brightness of the built-in panel |
 | `account.rs` | `display_name()`: the full name of the signed-in user. Not `USERNAME`, which Windows shortens for Microsoft accounts |

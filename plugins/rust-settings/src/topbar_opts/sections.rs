@@ -217,11 +217,11 @@ pub(super) fn choose(owner: HWND, id: u8, i: usize) {
     }
 }
 
-pub(super) fn rows_for(view: super::cards::TopbarView) -> Vec<Row> {
-    use super::cards::TopbarView as V;
+pub(super) fn rows_for(view: super::views::TopbarView) -> Vec<Row> {
+    use super::views::TopbarView as V;
     use winrust_common::style as st;
     match view {
-        V::Home => Vec::new(),
+        V::Home => super::views::home_rows(),
         V::Taskbar => look::topbar_core_rows(),
         V::Island => {
             let mut v = Vec::new();
@@ -282,8 +282,8 @@ pub(super) fn rows_for(view: super::cards::TopbarView) -> Vec<Row> {
                     tr!("rust_settings.how_a_button_highlights_when_a_window_re")),
                 ch_h::<11>(tr!("rust_settings.running_app_mark"),
                     tr!("rust_settings.indicator_shown_under_open_apps")),
-                sw::<7>(tr!("rust_settings.animate_the_battery_while_charging")),
             ]);
+            if cfg!(test) || have::have().battery { v.push(sw::<7>(tr!("rust_settings.animate_the_battery_while_charging"))); }
             if (!matches!(st::style(), st::Style::Dock | st::Style::Mac) && st::side() == st::Side::Bottom) || (matches!(st::style(), st::Style::Dock) && !st::autohide()) {
                 v.push(Row::Header(tr!("rust_settings.floating_dock").into()));
             }

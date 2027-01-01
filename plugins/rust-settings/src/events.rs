@@ -29,9 +29,9 @@ pub(crate) unsafe fn on_wheel(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
         if on_sidebar {
             let mut rc: RECT = std::mem::zeroed();
             GetClientRect(hwnd, &mut rc);
-            let step = fx::FX.with_borrow_mut(|f| f.wheel_by(delta, sidebar::NAV_H));
+            let step = fx::FX.with_borrow_mut(|f| f.wheel_by(delta, 60));
             APP.with_borrow_mut(|a| {
-                let max = sidebar::max_scroll(&sidebar::entries(&a.pages, &a.nav_query), rc.bottom * 96 / a.dpi.max(1));
+                let max = sidebar::max_scroll(sidebar::entries().len(), rc.bottom * 96 / a.dpi.max(1));
                 a.nav_scroll = (a.nav_scroll + step).clamp(0, max);
                 a.nav_hover = None;
             });
@@ -85,9 +85,9 @@ pub(crate) unsafe fn on_gesture(hwnd: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
 }
 
 /// Whether the 4 s refresh timer should trigger a periodic Wi-Fi scan.
-/// Only while the window is visible on the Network page (not minimized, not on Home), about every 32 s.
-pub(crate) fn should_periodic_wifi_scan(iconic: bool, home: bool, page: usize, tick: u32) -> bool {
-    !iconic && !home && page == NET_PAGE && tick.is_multiple_of(8)
+/// Only while the window is visible on the Wi-Fi page (not minimized), about every 32 s.
+pub(crate) fn should_periodic_wifi_scan(iconic: bool, page: usize, tick: u32) -> bool {
+    !iconic && page == WIFI_PAGE && tick.is_multiple_of(8)
 }
 
 /// Every 4 s: what changes by itself is read again.
@@ -99,25 +99,24 @@ pub(crate) unsafe fn on_refresh_timer(hwnd: HWND) -> LRESULT {
             KillTimer(hwnd, 2);
             return 0;
         }
-        let (page, home, n) = APP.with_borrow_mut(|a| {
+        let (page, n) = APP.with_borrow_mut(|a| {
             a.ticks += 1;
-            (a.page, a.home, a.ticks)
+            (a.page, a.ticks)
         });
-        if should_periodic_wifi_scan(iconic, home, page, n) {
+        if should_periodic_wifi_scan(iconic, page, n) {
             wifi::scan(); // about every 32 s; the result arrives as an event
         }
-        if (page == BT_PAGE && !home) || n % 8 == 0 {
+        if page == BT_PAGE || n % 8 == 0 {
             bt::poll(ping);
         }
-        if page == NET_PAGE && !home && n % 2 == 0 {
+        if page == HOTSPOT_PAGE && n % 2 == 0 {
             hotspot::poll(ping);
         }
-        overview::refresh();
         if display::internal() {
             bright::refresh(ping); // the keys and the bar change it too; a monitor on a cable is not polled
         }
         // not in the middle of a scroll: reading the rows would stall a frame
-        if page != APPS_PAGE && !home && !fx::FX.with_borrow(|f| f.moving()) {
+        if page != APPS_PAGE && !fx::FX.with_borrow(|f| f.moving()) {
             poll_page(hwnd); // the pages whose values change by themselves
         } else {
             stale();
@@ -180,22 +179,19 @@ mod tests {
 
     #[test]
     fn periodic_wifi_scan_only_when_visible_on_net_page_every_eighth_tick() {
-        assert!(should_periodic_wifi_scan(false, false, NET_PAGE, 8));
-        assert!(should_periodic_wifi_scan(false, false, NET_PAGE, 16));
-        assert!(should_periodic_wifi_scan(false, false, NET_PAGE, 0));
+        assert!(should_periodic_wifi_scan(false, WIFI_PAGE, 8));
+        assert!(should_periodic_wifi_scan(false, WIFI_PAGE, 16));
+        assert!(should_periodic_wifi_scan(false, WIFI_PAGE, 0));
 
         // Minimized window must not scan.
-        assert!(!should_periodic_wifi_scan(true, false, NET_PAGE, 8));
-        // Home/overview screen must not scan even when last visited page was Network.
-        assert!(!should_periodic_wifi_scan(false, true, NET_PAGE, 8));
-        assert!(!should_periodic_wifi_scan(true, true, NET_PAGE, 8));
+        assert!(!should_periodic_wifi_scan(true, WIFI_PAGE, 8));
         // Other pages must not scan.
-        assert!(!should_periodic_wifi_scan(false, false, 0, 8));
-        assert!(!should_periodic_wifi_scan(false, false, BT_PAGE, 8));
-        assert!(!should_periodic_wifi_scan(false, false, APPS_PAGE, 8));
+        assert!(!should_periodic_wifi_scan(false, 0, 8));
+        assert!(!should_periodic_wifi_scan(false, BT_PAGE, 8));
+        assert!(!should_periodic_wifi_scan(false, APPS_PAGE, 8));
         // Non-multiple-of-8 ticks must not scan.
         for tick in [1, 2, 3, 4, 7, 9, 15, 17] {
-            assert!(!should_periodic_wifi_scan(false, false, NET_PAGE, tick));
+            assert!(!should_periodic_wifi_scan(false, WIFI_PAGE, tick));
         }
     }
 }

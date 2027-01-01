@@ -307,13 +307,6 @@ pub(super) unsafe fn run_act(a: Act, rect: RECT, x: i32) {
             link_go(i as usize);
             close();
         }
-        Act::Store => {
-            if open_store() {
-                close();
-            } else {
-                note(tr!("topbar.the_mod_store_comes_with_rust_search_ins"));
-            }
-        }
         other => {
             if !mixer::handle_act(other, rect, x) && !displays::handle_act(other, rect, x) {
                 actions_panel::run_panel_act(other, rect, x);

@@ -42,7 +42,7 @@ pub(super) fn quarantine(p: &Path, stamp: u64, n: usize) -> bool {
     list.store(&root, p, stamp, n)
 }
 
-/// The hourly purge, restore and cleaner run in separate processes. Lock a stable sibling:
+/// The quiet purge, restore and cleaner run in separate processes. Lock a stable sibling:
 /// save replaces the list itself, and a lock on the old file would not cover its replacement.
 struct LockedList {
     path: PathBuf,

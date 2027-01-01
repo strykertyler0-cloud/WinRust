@@ -1,6 +1,5 @@
-//! topbar: widgets: the built-in processor and memory ones (#205) and the mods'. The `widget` blocks of the mods run in rs-launcher (with the user's normal rights, never in this
-//! elevated bar); their texts arrive in %LOCALAPPDATA%\WinRust\widgets.txt, one per line, rewritten only when one
-//! changes. They sit as small pills between the tray icons and the system group. Not on a side bar: text does not fit.
+//! topbar: the readings beside the tray (#205): processor, memory, graphics card and network. They sit as small pills between
+//! the tray icons and the system group. Not on a side bar: text does not fit.
 //!
 //! A pill keeps the room it was given. `Layout` takes the widgets' width off the row (`sys.0 - widgets::width()`), and the
 //! tray, the button width and the start of the row are laid out from that number. Measuring the text as it is at the
@@ -9,50 +8,16 @@
 use super::*;
 use std::sync::Mutex;
 
-mod draw;
 mod gpu;
 mod net;
 mod parts;
 use gpu::{gpu_load, vram_load};
 pub(crate) use net::island_stats;
 
-/// Whether the mods have widget lines to show (the Dynamic Island's row only draws while they do).
-pub(crate) fn has_mod_lines() -> bool {
-    !TEXTS.lock().unwrap().is_empty()
-}
-
-/// The mods' widget lines (`widgets.txt`), as the open Dynamic Island shows them; the bar's built-in pills stay on the bar.
-pub(crate) fn mod_lines() -> Vec<String> {
-    TEXTS.lock().unwrap().clone()
-}
-
-/// The width one mod widget line takes in the island: its parts' content or its text, in px.
-pub(crate) unsafe fn island_line_width(dc: HDC, f: HFONT, line: &str) -> i32 {
-    match winrust_common::mods::parts::decode(line) {
-        Some(p) => draw::content_width(dc, f, &p),
-        None => text_size(dc, f, line).0,
-    }
-}
-
-/// Paints one mod widget line in the island's colours (`pill`: the badge under it, `ink`: its texts and shapes).
-pub(crate) unsafe fn island_paint(dc: HDC, f: HFONT, line: &str, r: RECT, pill: u32, ink: u32) {
-    SelectObject(dc, f);
-    match winrust_common::mods::parts::decode(line) {
-        Some(p) => draw::pill_colors(dc, f, &p, r, pill, ink),
-        None => text(dc, line, r, ink, DT_LEFT),
-    }
-}
 use net::{NetUnit, Rates, format_rate, net_octets, rates};
 use parts::sample;
 
-static TEXTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static STAMP: Mutex<Option<std::time::SystemTime>> = Mutex::new(None);
-
-fn file() -> Option<PathBuf> {
-    winrust_common::mods::widgets_file()
-}
-
-static OWN: Mutex<Vec<String>> = Mutex::new(Vec::new()); // the built-in ones, left of the mods'
+static OWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static TIMES: Mutex<(u64, u64)> = Mutex::new((0, 0)); // (idle, total) processor time at the last look
 
 /// Percent busy between two (idle, total) readings.
@@ -169,36 +134,14 @@ fn texts() -> Vec<String> {
     if second::hides().widgets {
         return Vec::new();
     }
-    let mut v = OWN.lock().unwrap().clone();
-    v.extend(TEXTS.lock().unwrap().iter().cloned());
-    v
+    OWN.lock().unwrap().clone()
 }
 
 /// Once a second: true when a widget's text changed.
 pub(crate) fn poll() -> bool {
     let (new, meter_changed) = own();
     let changed = std::mem::replace(&mut *OWN.lock().unwrap(), new.clone()) != new;
-    poll_mods() | changed | meter_changed
-}
-
-/// Reads the file again when it changed; true when the texts did.
-fn poll_mods() -> bool {
-    let Some(f) = file() else { return false };
-    let stamp = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
-    if *STAMP.lock().unwrap() == stamp {
-        return false;
-    }
-    *STAMP.lock().unwrap() = stamp;
-    let new = parse(&std::fs::read_to_string(&f).unwrap_or_default());
-    let mut t = TEXTS.lock().unwrap();
-    let changed = *t != new;
-    *t = new;
-    changed
-}
-
-/// At most 6 widgets of at most 40 characters: a mod must not push the tray off the bar.
-fn parse(s: &str) -> Vec<String> {
-    winrust_common::mods::parse_widgets(s)
+    changed | meter_changed
 }
 
 const PAD: i32 = 10; // inside a pill, each side
@@ -218,16 +161,14 @@ fn latched(all: &mut Latched, cell: i32, n: usize) -> &mut Vec<i32> {
 }
 
 /// Pill widths for these texts: whole digit cells, and never smaller than a pill has already been in this run, so a value
-/// that gains or loses a digit (or a mod that rewrites its text) cannot resize anything on the bar.
+/// that gains or loses a digit cannot resize anything on the bar.
 fn slots(dc: HDC, f: HFONT, t: &[String]) -> Vec<i32> {
     let cell = unsafe { text_size(dc, f, "0").0.max(1) };
     let mut all = SLOTS.lock().unwrap();
     let widths = latched(&mut all, cell, t.len());
     for (i, s) in t.iter().enumerate() {
         let sam = sample(s);
-        let want = if let Some(p) = winrust_common::mods::parts::decode(s) {
-            (unsafe { draw::content_width(dc, f, &p) }) + 2 * sc(PAD)
-        } else if sam.contains('\n') {
+        let want = if sam.contains('\n') {
             sam.lines().map(|l| unsafe { text_size(dc, f, l).0 }).max().unwrap_or(0) + 2 * sc(PAD)
         } else {
             (unsafe { text_size(dc, f, sam).0 }) + 2 * sc(PAD)
@@ -272,9 +213,7 @@ pub(crate) unsafe fn paint_for(dc: HDC, x0: i32, top: i32, bot: i32, glass: bool
         let pill = mix(pal().bg, pal().hover, 0.8);
         if glass { crate::mac::wash(dc, r, 0.1, sc(8)); } else if alpha == 255 { fill(dc, r, pill, sc(8)); }
         SelectObject(dc, f_small);
-        if let Some(p) = winrust_common::mods::parts::decode(s) {
-            draw::pill(dc, f_small, &p, RECT { left: x + sc(PAD), top: pt, right: x + w - sc(PAD), bottom: pb }, pill);
-        } else if s.contains('\n') {
+        if s.contains('\n') {
             // the compact pill: one line per reading, each centred in its own half, never overlapping
             let slot = (pb - pt) / s.lines().count() as i32;
             for (k, l) in s.lines().enumerate() {
@@ -320,20 +259,11 @@ mod tests {
     }
 
     #[test]
-    fn caps() {
-        let many = (0..9).map(|i| format!("w{i}")).collect::<Vec<_>>().join("\n");
-        assert_eq!(super::parse(&many).len(), 6);
-        assert_eq!(super::parse(&"x".repeat(80))[0].chars().count(), 40);
-        assert_eq!(super::parse("\n  \nCPU 5%\n"), vec!["CPU 5%"]);
-    }
-
-    #[test]
     fn a_built_in_pill_is_measured_at_its_widest() {
         // 9% and 100% must be the same pill: the layout takes its width, so the value must not move the tray
         assert_eq!(super::sample("CPU 9%"), "CPU 100%");
         assert_eq!(super::sample("RAM 7%"), "RAM 100%");
         assert_eq!(super::sample("CPU 100%"), "CPU 100%");
-        assert_eq!(super::sample("12:30"), "12:30"); // a mod's own text is taken as it is
     }
 
     #[test]

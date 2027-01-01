@@ -66,6 +66,14 @@ unsafe fn account_picture() -> *mut GpImage {
         }
         CloseHandle(tok);
     }
+    if img.is_null() {
+        // an account nobody gave a picture has the one Windows shows for it
+        let base = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
+        for file in ["user-192.png", "user.png"] {
+            if GdipLoadImageFromFile(wide(&format!(r"{base}\Microsoft\User Account Pictures\{file}")).as_ptr(), &mut img) == 0 && !img.is_null() { break; }
+            img = null_mut();
+        }
+    }
     PICTURE.set(Some(img as isize));
     img
 }

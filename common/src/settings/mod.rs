@@ -104,23 +104,22 @@ enum Own {
     Page(&'static str),
 }
 
-/// The rust-settings target for an exact `ms-settings:` address (a bare `ms-settings:` is Win+I: the home grid).
-/// Only these: any other address keeps going to Windows' own Settings.
+/// The addresses rust-settings has a page of its own for. It finds the page by the same name.
+/// Any other one keeps going to Windows' own Settings, also one that asks for more than a page (`defaultapps?registeredApp…`).
+pub const OWN_PAGES: [&str; 42] = [
+    "display", "nightlight", "sound", "apps-volume", "powersleep", "batterysaver", "storagesense", "notifications", "multitasking", "clipboard", "about",
+    "bluetooth", "connecteddevices", "mousetouchpad", "typing", "autoplay",
+    "network", "network-status", "network-airplanemode", "network-wifi", "network-wifisettings", "network-vpn", "network-proxy", "network-mobilehotspot",
+    "personalization", "personalization-background", "personalization-colors", "personalization-start", "colors", "themes", "lockscreen", "taskbar", "fonts",
+    "appsfeatures", "defaultapps", "startupapps", "yourinfo", "dateandtime", "gaming-gamemode", "windowsupdate", "shortcuts", "keyboardshortcuts",
+];
+
+/// The rust-settings target for an exact `ms-settings:` address (a bare `ms-settings:` is Win+I: the home page).
 fn own_page(uri: &str) -> Option<Own> {
-    match uri.trim().to_ascii_lowercase().as_str() {
-        "ms-settings:" => Some(Own::Home),
-        "ms-settings:display" | "ms-settings:nightlight" => Some(Own::Page("display")),
-        "ms-settings:sound" => Some(Own::Page("sound")),
-        "ms-settings:personalization" | "ms-settings:colors" | "ms-settings:personalization-colors" | "ms-settings:themes" => Some(Own::Page("personalization")),
-        "ms-settings:lockscreen" => Some(Own::Page("lockscreen")),
-        "ms-settings:powersleep" | "ms-settings:storagesense" | "ms-settings:batterysaver" => Some(Own::Page("power")),
-        "ms-settings:network" | "ms-settings:network-status" | "ms-settings:network-wifi" | "ms-settings:network-wifisettings" | "ms-settings:network-vpn" | "ms-settings:network-proxy" | "ms-settings:network-mobilehotspot" => Some(Own::Page("network")),
-        "ms-settings:bluetooth" | "ms-settings:network-airplanemode" => Some(Own::Page("bluetooth")),
-        "ms-settings:appsfeatures" => Some(Own::Page("apps")),
-        "ms-settings:windowsupdate" => Some(Own::Page("update")),
-        "ms-settings:about" => Some(Own::Page("about")),
-        "ms-settings:shortcuts" | "ms-settings:keyboardshortcuts" => Some(Own::Page("shortcuts")),
-        _ => None,
+    let uri = uri.trim().to_ascii_lowercase();
+    match uri.strip_prefix("ms-settings:")? {
+        "" => Some(Own::Home),
+        name => OWN_PAGES.iter().find(|p| **p == name).map(|p| Own::Page(p)),
     }
 }
 
@@ -145,23 +144,6 @@ pub fn native() -> bool {
 pub fn set_native(on: bool) {
     if let Some(f) = native_marker() {
         let _ = if on { crate::user_fs::write(f, "1") } else { crate::user_fs::remove_file(f) };
-    }
-}
-
-/// The `ms-settings:` address of a rust-settings page: what "Open in Windows Settings" opens for it.
-pub fn native_uri(page: &str) -> &'static str {
-    match page {
-        "display" => "ms-settings:display",
-        "sound" => "ms-settings:sound",
-        "power" => "ms-settings:powersleep",
-        "network" => "ms-settings:network-status",
-        "bluetooth" => "ms-settings:bluetooth",
-        "apps" => "ms-settings:appsfeatures",
-        "update" => "ms-settings:windowsupdate",
-        "personalization" => "ms-settings:personalization",
-        "lockscreen" => "ms-settings:lockscreen",
-        "about" => "ms-settings:about",
-        _ => "ms-settings:",
     }
 }
 
@@ -305,28 +287,21 @@ mod tests {
         assert_eq!(own_page("  MS-Settings: "), Some(Own::Home));
         assert_eq!(own_page("ms-settings:display"), Some(Own::Page("display")));
         assert_eq!(own_page("MS-Settings:Sound"), Some(Own::Page("sound")));
-        assert_eq!(own_page("ms-settings:themes"), Some(Own::Page("personalization")));
-        assert_eq!(own_page("ms-settings:powersleep"), Some(Own::Page("power")));
+        assert_eq!(own_page("ms-settings:themes"), Some(Own::Page("themes")));
+        assert_eq!(own_page("ms-settings:powersleep"), Some(Own::Page("powersleep")));
         assert_eq!(own_page("ms-settings:network"), Some(Own::Page("network"))); // the Win+X menu, the bar's network icon
-        assert_eq!(own_page("ms-settings:network-status"), Some(Own::Page("network")));
-        assert_eq!(own_page("ms-settings:personalization-background"), None);
+        assert_eq!(own_page("ms-settings:network-status"), Some(Own::Page("network-status")));
+        assert_eq!(own_page("ms-settings:personalization-background"), Some(Own::Page("personalization-background")));
         assert_eq!(own_page("ms-settings:lockscreen"), Some(Own::Page("lockscreen")));
         assert_eq!(own_page("MS-Settings:LockScreen"), Some(Own::Page("lockscreen")));
-        assert_eq!(own_page("ms-settings:network-wifi"), Some(Own::Page("network")));
+        assert_eq!(own_page("ms-settings:network-wifi"), Some(Own::Page("network-wifi")));
         assert_eq!(own_page("ms-settings:bluetooth"), Some(Own::Page("bluetooth")));
-        assert_eq!(own_page("ms-settings:network-mobilehotspot"), Some(Own::Page("network")));
-        assert_eq!(own_page("ms-settings:windowsupdate"), Some(Own::Page("update")));
+        assert_eq!(own_page("ms-settings:network-mobilehotspot"), Some(Own::Page("network-mobilehotspot")));
+        assert_eq!(own_page("ms-settings:windowsupdate"), Some(Own::Page("windowsupdate")));
         assert_eq!(own_page("ms-settings:shortcuts"), Some(Own::Page("shortcuts")));
         assert_eq!(own_page("ms-settings:easeofaccess"), None);
         assert_eq!(own_page("ms-settings:sound; calc"), None);
-    }
-
-    #[test]
-    fn every_own_page_has_a_windows_address_that_comes_back_to_it() {
-        for page in ["display", "sound", "power", "network", "bluetooth", "apps", "update", "personalization", "lockscreen", "about"] {
-            assert_eq!(own_page(super::native_uri(page)), Some(Own::Page(page)), "{page}");
-        }
-        assert_eq!(super::native_uri("nope"), "ms-settings:");
+        assert_eq!(own_page("ms-settings:defaultapps?registeredAppMachine=x"), None);
     }
 
     #[test]
@@ -346,7 +321,7 @@ mod tests {
             true
         });
         assert!(ok);
-        assert_eq!(seen, Some((fake.clone(), vec!["network".to_string()])));
+        assert_eq!(seen, Some((fake.clone(), vec!["network-wifi".to_string()])));
 
         // launch failure propagates so open_with can fall back to Windows Settings
         let ok = own_launch(Trigger::Button, false, "ms-settings:display", || Some(fake.clone()), |exe: &Path, args: &[&str]| {

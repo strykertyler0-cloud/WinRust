@@ -10,7 +10,6 @@ pub(crate) const ID_CANCEL: usize = 3;
 pub(crate) const ID_SWITCH: usize = 4;
 pub(crate) const ID_SWITCH2: usize = 5;
 pub(crate) const ID_LANG: usize = 6;
-pub(crate) const ID_UPDATE: usize = 9; // "update available" link in the footer
 pub(crate) const ID_BACK: usize = 10;
 pub(crate) const ID_TRY: usize = 13; // "try without installing" on the first page, nothing installed yet
 pub(crate) const ID_UPD_PAGE: usize = 15; // "Update" picks among the installed components (#539)

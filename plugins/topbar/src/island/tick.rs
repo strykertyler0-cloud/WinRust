@@ -126,8 +126,7 @@ pub(super) unsafe fn step(screen: Screen) -> bool {
             size = Size::Agent;
         }
         let wide = playing && !timer;
-        let mods = size == Size::Expanded && !has_media && crate::widgets::has_mod_lines();
-        let (tw, th) = dims(size, wide, has_media, mods);
+        let (tw, th) = dims(size, wide, has_media);
         // real elapsed time: a late WM_TIMER must not slow the animation down (clamped after a rest)
         // Instant, not the tick count: that one only moves every 16 ms, and frames come closer than that
         let at = std::time::Instant::now();

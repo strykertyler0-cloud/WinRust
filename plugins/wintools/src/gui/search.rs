@@ -32,8 +32,9 @@ pub fn is_search(h: HWND) -> bool {
     !unsafe { GetPropW(h, w("wr-search").as_ptr()) }.is_null()
 }
 
-/// The box: a step lighter than the window in a dark style, a step darker in a light one.
+/// The box: white in the Windows 11 light look, a step lighter than the window in a dark style, a step darker in another light one.
 pub fn search_back() -> u32 {
+    if style::style().is_win11() && style::style().light() { return draw::card(); }
     let p = pal();
     mix(p.bg, p.text, 0.11)
 }
@@ -56,7 +57,7 @@ fn frame(h: HWND) {
         let p = pal();
         draw::fill(dc, &r, p.bg);
         let edge = mix(p.bg, p.text, if GetFocus() == h { 0.36 } else { 0.18 });
-        draw::round(dc, &r, if style::style().square() { 0 } else { px(24) }, search_back(), Some(edge));
+        draw::round(dc, &r, if style::style().square() { 0 } else if style::style().is_win11() { px(8) } else { px(24) }, search_back(), Some(edge));
         draw::glyph(dc, "\u{E721}", RECT { left: px(8), right: px(SIDE - 4), ..r }, p.dim, 10);
         ReleaseDC(h, dc);
     }

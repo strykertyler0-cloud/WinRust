@@ -158,8 +158,9 @@ unsafe extern "system" fn style_child(h: HWND, _: LPARAM) -> i32 {
     let many = class == "edit" && unsafe { GetWindowLongW(h, GWL_STYLE) } & ES_MULTILINE != 0;
     let theme = if many && theme == "DarkMode_CFD" { "DarkMode_Explorer" } else { theme };
     unsafe { SetWindowTheme(h, w(theme).as_ptr(), null()) };
-    if many || class == "listbox" {
-        unsafe { SetWindowSubclass(h, Some(edge_proc), 2, 0) };
+    if matches!(class.as_str(), "edit" | "listbox" | "richedit50w" | "syslistview32" | "systreeview32") {
+        let field = class == "edit" && unsafe { GetWindowLongW(h, GWL_STYLE) } & ES_READONLY == 0;
+        unsafe { SetWindowSubclass(h, Some(edge_proc), 3, field as usize) };
     }
     match class.as_str() {
         "richedit50w" => colour(h),

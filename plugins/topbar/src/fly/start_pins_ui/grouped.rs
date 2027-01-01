@@ -4,9 +4,9 @@ use super::*;
 
 /// Lays out the grouped six-column grid from `(filtered index, index bucket)` entries. A group always starts on a new
 /// row and gets its own heading; unused cells at the end of its last row stay blank rather than being filled by the next
-/// letter. The right rail width is reserved from every tile column.
+/// letter. `w`: without what the letters at the right take.
 pub(in crate::fly) fn grouped_grid_nodes(w: i32, start_y: i32, entries: &[(usize, String)]) -> (Vec<StartNode>, Vec<(String, i32)>, i32) {
-    let cw = (w - 24 - RAIL_RESERVED) / GRID_COLS as i32;
+    let cw = (w - 2 * MARGIN) / GRID_COLS as i32;
     let mut nodes = Vec::with_capacity(entries.len() + 8);
     let mut sections = Vec::new();
     let mut y = start_y;
@@ -26,9 +26,9 @@ pub(in crate::fly) fn grouped_grid_nodes(w: i32, start_y: i32, entries: &[(usize
         let (col, row) = ((in_group % GRID_COLS) as i32, (in_group / GRID_COLS) as i32);
         nodes.push(StartNode::AppRow {
             idx: *idx,
-            left: 12 + col * cw,
+            left: MARGIN + col * cw,
             top: y + row * GRID_H,
-            right: 12 + (col + 1) * cw,
+            right: MARGIN + (col + 1) * cw,
             bottom: y + (row + 1) * GRID_H,
             tile: true,
         });
@@ -73,7 +73,7 @@ pub(super) fn grouped_list_nodes(
     let mut y = start_y;
     let mut last_bucket: Option<String> = None;
     for entry in entries {
-        let mut left = 12;
+        let mut left = MARGIN;
         if entry.is_open_folder_child {
             left = list_row_left(left, indent, true);
         } else {
@@ -85,7 +85,7 @@ pub(super) fn grouped_list_nodes(
                 last_bucket = Some(bucket);
             }
         }
-        nodes.push(StartNode::AppRow { idx: entry.idx, left, top: y, right: content_w - 12, bottom: y + LIST_H, tile: false });
+        nodes.push(StartNode::AppRow { idx: entry.idx, left, top: y, right: content_w - MARGIN, bottom: y + LIST_H, tile: false });
         y += LIST_H;
     }
     (nodes, sections, y)

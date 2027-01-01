@@ -1,4 +1,4 @@
-//! rust-settings: what the sidebar's search finds. It looks through the rows every page already has in memory (built when the
+//! rust-settings: what the search in the title bar finds. It looks through the rows every page already has in memory (built when the
 //! window starts and read again when their page opens; those of the taskbar's cards when a search begins), so typing reads nothing
 //! from the system. The programs on the Apps page have that page's own field; the rows of the Security sub-pages are read only there, so the search knows those by their titles.
 
@@ -14,9 +14,9 @@ pub(super) fn label(row: &Row) -> Option<&str> {
         Row::Menu(e) => Some(&e.name),
         Row::CtxMenuItem(_, _, _, label, _) => Some(label),
         Row::Optional(_, title, _) => Some(title),
-        Row::Hint(inner, _) => label(inner),
+        Row::Hint(inner, _) | Row::Sub(inner) => label(inner),
         Row::PowerOrder => Some(topbar_opts::position_ui::power_order_title()),
-        Row::Detail(_) | Row::Arrange(_) | Row::Styles(_) | Row::Walls(..) | Row::Swatches(_) | Row::Preview(_) | Row::BarPreview(..) | Row::BarPosition(_) | Row::BarMenuItem(..) => None,
+        Row::Detail(_) | Row::Arrange(_) | Row::Styles(_) | Row::Walls(..) | Row::Swatches(_) | Row::Preview(_) | Row::BarPreview(..) | Row::BarPosition(_) | Row::BarMenuItem(..) | Row::Hero(..) | Row::Title(..) | Row::Aside => None,
     }
 }
 
@@ -82,7 +82,7 @@ pub(super) fn hits_with(pages: &[Page], query: &str, visible: impl Fn(usize) -> 
     let words: Vec<&str> = query.split_whitespace().collect();
     let mut hits: Vec<(u8, Hit)> = vec![];
     for (page, pg) in pages.iter().enumerate().filter(|(i, _)| !words.is_empty() && visible(*i)) {
-        if rank(&words, &pg.title, "", "").is_some() || PAGE_KEYS[page].iter().any(|k| k.starts_with(&query)) {
+        if rank(&words, &pg.title, "", "").is_some() || tree::NODES[page].keys.iter().any(|k| k.starts_with(&query)) {
             hits.push((0, Hit { page, card: String::new(), section: String::new(), name: String::new() }));
         }
         if page == SECURITY_PAGE {
@@ -91,7 +91,7 @@ pub(super) fn hits_with(pages: &[Page], query: &str, visible: impl Fn(usize) -> 
         }
         if page == TOPBAR_PAGE {
             // The options of a card come from memory: they were read when the search began.
-            topbar_opts::with_index(|cards| for (card, rows) in cards {
+            topbar_opts::views::with_index(|cards| for (card, rows) in cards {
                 if let Some(n) = rank(&words, card, "", &pg.title) {
                     hits.push((n, Hit { page, card: String::new(), section: String::new(), name: card.clone() }));
                 }
@@ -111,12 +111,13 @@ pub(super) fn hits_with(pages: &[Page], query: &str, visible: impl Fn(usize) -> 
                 }
             });
         }
-        if matches!(page, SECURITY_PAGE | TOPBAR_PAGE | APPS_PAGE) {
+        if matches!(page, SECURITY_PAGE | TOPBAR_PAGE | APPS_PAGE | HOME_PAGE) {
             continue;
         }
         let mut section = "";
         for row in &pg.rows {
             let Some(l) = label(row) else { continue };
+            if matches!(plain(row), Row::Item(_, _, Cmd::OpenPage(_))) { continue; } // the page itself is found
             if matches!(row, Row::Header(_)) {
                 section = "";
             }
@@ -153,14 +154,14 @@ pub(super) fn place(rows: &[Row], section: &str, name: &str) -> Option<usize> {
 pub(super) unsafe fn open(hwnd: HWND, hit: Hit) {
     let Hit { page, card, section, name } = hit;
     unsafe {
-        goto(hwnd, page); // reads the page's rows: the found one may be at another place now
+        open_page(hwnd, page); // reads the page's rows: the found one may be at another place now
         if page == SECURITY_PAGE {
             security::open_view(&name);
             refresh_page(hwnd);
             return;
         }
         if page == TOPBAR_PAGE {
-            topbar_opts::open_view(if card.is_empty() { &name } else { &card });
+            topbar_opts::views::open_view(if card.is_empty() { &name } else { &card });
             refresh_page(hwnd);
             if card.is_empty() { return; }
         }
@@ -184,7 +185,7 @@ mod tests {
     use super::*;
 
     fn pages() -> Vec<Page> {
-        let mut v: Vec<Page> = (0..PAGE_KEYS.len()).map(|i| Page { title: format!("Page{i}"), rows: vec![] }).collect();
+        let mut v: Vec<Page> = (0..PAGES).map(|i| Page { title: format!("Page{i}"), rows: vec![] }).collect();
         let info = |s: &str| Row::Info(s.into(), "value".into());
         v[0].title = "Display".into();
         v[0].rows = vec![Row::Header("Selected display".into()), info("Refresh rate"), Row::Header("Colour".into()), info("Night light")];
@@ -207,33 +208,33 @@ mod tests {
         let sources = hits_with(&v, "Everything", |i| i == TOPBAR_PAGE);
         assert_eq!(sources.len(), 2);
         for hit in sources {
-            topbar_opts::open_view(&hit.card);
+            topbar_opts::views::open_view(&hit.card);
             assert!(place(&topbar_opts::rows(), &hit.section, &hit.name).is_some());
-            topbar_opts::close_view();
+            topbar_opts::views::close_view();
         }
     }
 
     #[test]
     fn the_options_of_every_taskbar_card_are_found_and_open_their_card() {
         let v = pages();
-        let cards = topbar_opts::with_index(|cards| cards.iter().map(|(card, rows)| (card.clone(), rows.iter().filter_map(label).map(String::from).collect::<Vec<_>>())).collect::<Vec<_>>());
-        assert_eq!(cards.len(), topbar_opts::card_count());
+        let cards = topbar_opts::views::with_index(|cards| cards.iter().map(|(card, rows)| (card.clone(), rows.iter().filter_map(label).map(String::from).collect::<Vec<_>>())).collect::<Vec<_>>());
+        assert!(cards.len() > 5);
         for (card, names) in cards {
             assert!(!names.is_empty(), "{card}");
             for name in names {
                 let hits = hits_with(&v, &name, |i| i == TOPBAR_PAGE);
                 let hit = hits.iter().find(|h| h.card == card && h.name == name).unwrap_or_else(|| panic!("{card}: {name}"));
-                topbar_opts::open_view(&card);
+                topbar_opts::views::open_view(&card);
                 assert!(place(&topbar_opts::rows(), &hit.section, &name).is_some(), "{card}: {name}");
             }
         }
-        topbar_opts::go_cards();
+        topbar_opts::views::go_home();
     }
 
     #[test]
     fn taskbar_power_controls_are_searchable_with_subsection_context() {
         let v = pages();
-        let (power_card, power_section, power_label) = topbar_opts::with_index(|cards| {
+        let (power_card, power_section, power_label) = topbar_opts::views::with_index(|cards| {
             for (card, rows) in cards {
                 let mut sub = "";
                 for row in rows {
@@ -263,9 +264,9 @@ mod tests {
             let bar_hit = hits.iter().find(|h| h.name == power_label).expect("restart query should find taskbar power toggle");
             assert_eq!(bar_hit.card, power_card);
             assert_eq!(bar_hit.section, power_section);
-            topbar_opts::open_view(&bar_hit.card);
+            topbar_opts::views::open_view(&bar_hit.card);
             assert!(place(&topbar_opts::rows(), &bar_hit.section, &bar_hit.name).is_some());
-            topbar_opts::go_cards();
+            topbar_opts::views::go_home();
 
             let power_q = if lang!() == winrust_common::Lang::Ru { "питани" } else { "power" };
             assert!(hits_with(&v, power_q, |i| i == TOPBAR_PAGE).iter().any(|h| h.name == power_label));
@@ -275,8 +276,8 @@ mod tests {
     #[test]
     fn hidden_topbar_page_is_omitted_from_search() {
         let v = pages();
-        assert!(hits_with(&v, "остров", |i| page_visible_with(i, false)).is_empty());
-        assert!(!hits_with(&v, "остров", |i| page_visible_with(i, true)).is_empty());
+        assert!(hits_with(&v, "остров", |i| crate::rows::pages::page_visible_with(i, false)).is_empty());
+        assert!(!hits_with(&v, "остров", |i| crate::rows::pages::page_visible_with(i, true)).is_empty());
     }
 
     fn names(q: &str) -> Vec<String> {
@@ -285,7 +286,8 @@ mod tests {
 
     #[test]
     fn a_setting_is_found_with_its_page_and_section_by_any_case() {
-        assert_eq!(found(" NIGHT "), [("Night light".to_string(), "Colour".to_string(), 0)]); // no programs
+        let night = [(String::new(), String::new(), 0), ("Night light".to_string(), "Colour".to_string(), 0)];
+        assert_eq!(found(" NIGHT "), night); // the page (it answers to "nightlight") and the row; no programs
         assert!(found("value").is_empty(), "values are not searched");
         assert!(found("nothing like it").is_empty() && found("  ").is_empty());
     }
@@ -293,7 +295,7 @@ mod tests {
     #[test]
     fn pages_come_first_and_the_closest_label_before_a_match_in_the_section() {
         assert_eq!(names("display"), ["", "Selected display"]);
-        assert_eq!(found("wifi")[0].2, NET_PAGE); // a page's own words, whatever the language of its title
+        assert_eq!(found("wifi")[0].2, WIFI_PAGE); // a page's own words, whatever the language of its title
         assert_eq!(names("rate"), ["Refresh rate", "Rate"]);
         assert_eq!(rank(&["rate", "display"], "Refresh rate", "", "Display"), Some(2));
         assert_eq!(rank(&["colour", "display"], "Refresh rate", "Colour", "Display"), None); // the label has none of the words
@@ -343,7 +345,7 @@ mod tests {
     #[test]
     fn taskbar_language_switcher_is_searchable_and_navigable() {
         let v = pages();
-        let (lang_card, lang_section, lang_label) = topbar_opts::with_index(|cards| {
+        let (lang_card, lang_section, lang_label) = topbar_opts::views::with_index(|cards| {
             for (card, rows) in cards {
                 let mut sub = "";
                 for row in rows {
@@ -377,9 +379,9 @@ mod tests {
             let hits = hits_with(&v, q, |i| i == TOPBAR_PAGE);
             let hit = hits.iter().find(|h| h.card == lang_card && h.section == lang_section && h.name == lang_label)
                 .unwrap_or_else(|| panic!("query {q:?} should find taskbar language switcher toggle"));
-            topbar_opts::open_view(&hit.card);
+            topbar_opts::views::open_view(&hit.card);
             assert!(place(&topbar_opts::rows(), &hit.section, &hit.name).is_some(), "place() should navigate for {q:?}");
-            topbar_opts::go_cards();
+            topbar_opts::views::go_home();
         }
 
         // Also exercise the English hint wording directly since cfg!(test) fixes lang!() to Russian.

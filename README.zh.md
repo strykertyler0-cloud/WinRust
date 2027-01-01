@@ -102,10 +102,6 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 
 如果 UAC 要求的是**另一个管理员**的密码，那么按用户保存的设置（启动项、计划任务、PowerShell 配置文件、搜索权限）仍然写到当前登录的用户名下，而不是你输入的那个管理员。安装程序判断不出当前用户时，会在改动任何东西之前停下。
 
-**自动更新：** 首次安装后，计划任务 `WinRust-update`（以 SYSTEM 运行，不弹 UAC）会在开机时及联网后每小时检查最新版本（并在后台触发 `rs-du` 的 30 天隔离区清理）。它下载新的 `WinRust.exe`（以及版本单独附带的程序），用项目密钥签名的清单逐个校验文件（被篡改或未签名的版本会被拒绝）；然后新的 `WinRust.exe` 会替换与其内置版本不同的已安装程序。只替换已经安装过的文件。正在运行的程序会在下次启动（登录或重启）时换到新版本。使用按流量计费的连接（例如手机热点）时，会先询问再下载新版本。日志：`%ProgramData%\plugin-launcher\install.log`（`autoupdate:` 开头的行）。想关掉它，就在「任务计划程序」里禁用 `WinRust-update` 任务；**全部移除**会删除这个任务。
-
-**最新合并构建：** 每次推送到 `main` 都会在 **Actions → `build`** 上传 **`WinRust`**（x64）和 **`WinRust-arm64`** 产物，方便在正式版前测试已合并修复。您也可以在 **WinRust 设置 → WinRust 更新** 或 **WinRust Updater** 中开启 **接收开发者构建**（默认关闭）。更新检查以匿名方式进行。开启自动更新并关闭「仅通知」后，WinRust 会自动安装签名验证通过的版本。未签名的 Actions 构建通过 Git Credential Manager 以普通用户权限下载，每次安装都需要确认。关闭时可选择恢复已签名的稳定版或等待下一个稳定版发布。
-
 **手动更新：** 从 releases 页面下载新的 `WinRust.exe`，以管理员身份运行，选要更新或安装的组件。更新时已安装的 `rust-explorer` 默认保持勾选。你的设置和保存下来的 Windows 原值都会保留。
 
 安装程序打开时是英文。右上角是语言下拉框（English、Русский、日本語、Português (Brasil)、简体中文、Čeština、Español、Deutsch、Français、Türkçe、繁體中文（台灣）、한국어、Українська、العربية、Polski（没有译文的文本显示英文）），任务栏的齿轮里也有同一份列表（**任务栏设置 → 语言**），rust-settings 的「个性化」页里同样可以切换（**界面语言**）。选择保存在 `%ProgramData%\WinRust\lang.txt`（`en`、`ru`、`ja`、`pt`、`zh`、`cs`、`es`、`de`、`fr`、`tr`、`zh-TW`、`ko`、`uk`、`ar`）：所有正在运行的 WinRust 程序都会在一秒内切换，无需重启（窗口打开时生成的部分文字，比如菜单或列标题，会在下次打开时换成新语言）。
@@ -122,7 +118,6 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 
 如何核对下载的文件：
 
-- `Get-FileHash WinRust.exe` 的结果应与同一版本 `manifest.txt` 中的哈希一致（该文件由项目密钥签名，自动更新也校验它）；
 - 全部源代码都在本仓库中，CI 会对每次推送进行构建和测试。
 
 如果安装程序提示某个文件被删除，那是杀毒软件所为：请从隔离区恢复，并向厂商报告误报（大多数厂商都有网页表单）。
@@ -143,7 +138,7 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 <summary><b>rust-search</b> · 覆盖全部 NTFS 驱动器的文件搜索，Alt+Space</summary>
 <br>
 
-配合 topbar 时 Win+R 打开它的「运行」模式：历史记录、文件夹补全（Tab）、Ctrl+Shift+Enter 以管理员身份运行。Win+S 打开搜索，Win+Q 关闭当前窗口（可自定义）。文件结果上方有即时结果：计算器（`2+2*2`，Enter 复制）、按名称打开 Windows 工具和设置、`kill <名称>` 结束程序、你的模组里的命令。**模组商店**固定在开始菜单顶部（或输入 `mods`）：用 WinRust 模组语言写的社区模组（快捷键、搜索命令、定时器、对窗口 / 电池 / 剪贴板的响应、任务栏小组件、文本扩展；在沙盒中运行，安装前显示所需权限），经审核并签名的标有 **✓ 已审核**（[制作自己的模组](mods/README.md)）。要把文件夹排除在结果之外，请在 `%APPDATA%\WinRust\search-exclude.txt` 中每行填写一项：`D:\Builds`（该文件夹及其内容）、`W:`（整个驱动器）或 `node_modules`（任意位置的同名文件或文件夹）；下次搜索即生效。要停止索引某个驱动器，请在任务计划程序（管理员）中禁用对应的 `rs-search-<盘符>` 任务：重装和更新会保持其禁用状态。搜索文件内容：`text:phrase *.rs C:\folder`（扩展名和文件夹可省略，默认搜索用户配置文件夹）。读取纯文本、PDF 和 Office 文档，优先处理最近修改的文件。没有后台索引：首次搜索需要读取文件，可能耗时几分钟（杀毒软件会在打开时逐个扫描），之后只需几秒。记录的内容保存在 `%LOCALAPPDATA%\rs-search\content.bin`（几十万个文件约占几百 MB）。
+配合 topbar 时 Win+R 打开它的「运行」模式：历史记录、文件夹补全（Tab）、Ctrl+Shift+Enter 以管理员身份运行。Win+S 打开搜索，Win+Q 关闭当前窗口（可自定义）。文件结果上方有即时结果：计算器（`2+2*2`，Enter 复制）、按名称打开 Windows 工具和设置、`kill <名称>` 结束程序。要把文件夹排除在结果之外，请在 `%APPDATA%\WinRust\search-exclude.txt` 中每行填写一项：`D:\Builds`（该文件夹及其内容）、`W:`（整个驱动器）或 `node_modules`（任意位置的同名文件或文件夹）；下次搜索即生效。要停止索引某个驱动器，请在任务计划程序（管理员）中禁用对应的 `rs-search-<盘符>` 任务：重装和更新会保持其禁用状态。搜索文件内容：`text:phrase *.rs C:\folder`（扩展名和文件夹可省略，默认搜索用户配置文件夹）。读取纯文本、PDF 和 Office 文档，优先处理最近修改的文件。没有后台索引：首次搜索需要读取文件，可能耗时几分钟（杀毒软件会在打开时逐个扫描），之后只需几秒。记录的内容保存在 `%LOCALAPPDATA%\rs-search\content.bin`（几十万个文件约占几百 MB）。
 
 **对 Windows 的改动：** 关闭 Windows 搜索服务、拦截 SearchHost.exe、隐藏任务栏搜索框
 
@@ -163,7 +158,7 @@ Windows 搜索是可选项：在精简过的 Windows 上（例如去掉 Windows 
 
 没有资源管理器时也会弹出通知；可以隐藏搜索、任务视图和齿轮按钮；还有宽搜索框、文字大小设置和触摸键盘按钮。新选项：图标居中；每个显示器的任务栏只显示本屏窗口；多窗口点击显示预览；PrtSc 截取区域；可关闭 Alt+Tab 悬停选择和商店横幅。点击通知可查看全文，网络列表中有 VPN 按钮。 v0.8.7 起：拖动窗口时预览贴靠位置；没有 Explorer 时也能用 Win+方向键；从任务视图按钮使用虚拟桌面；应用的跳转列表；拖到应用按钮上的文件用该应用打开；快速设置中的 VPN 磁贴和音量合成器；点击灵动岛日期打开日历；锁定、睡眠或关机前先确认；可选的回收站按钮和 GPU 小组件；托盘图标大小和图标间距。 Win+Shift+S 打开工具栏：以截图或视频方式截取区域、窗口或全屏；Win+Shift+R 开始和结束录制（带电脑声音的 MP4，可另外加入麦克风，保存在 `Videos\Screen Recordings`）。
 
-**对 Windows 的改动：** 隐藏系统任务栏。同时装 **reshell**（快捷键：Win+Ctrl+1/2/3 和 Win+\` 切换桌面（Win+1..9,0 / Win+Shift+1..9,0 打开栏上的应用按钮）、Win+D 显示桌面、Win+I 打开设置、Win+E 打开文件管理器；栏挂了它会把任务栏找回来）、**rs-du**，以及 PowerShell 配置文件里的一段（`zoxide`、`grep`=rg、`ll`=eza、`cat`=bat；没装就什么都不做）。同时安装了 **rust-settings** 时，**任务栏设置** 会打开 WinRust 设置中的 **Topbar** 页面（8 卡片布局、实时预览、原生栏菜单编辑器以及时钟和音量图标显示开关）。未安装 **rust-settings** 时，齿轮（或任务栏右键菜单里的**任务栏设置**）打开独立设置窗口，左侧是分区：主题与颜色（样式、栏和 WinRust 窗口的任何颜色、栏的不透明度）、已保存的外观（保存自己的一套外观并在其间切换）、位置与大小（底部 / 顶部 / 左侧 / 右侧、自动隐藏、栏、图标和文字的大小）、任务栏按钮（居中或像 Windows 10 那样靠左、开始按钮放在最左角、显示哪些按钮）、窗口与通知（吸附、平铺、每个显示器都有任务栏、Alt+Tab）、语言和重置；更改立即生效，也可以用键盘操作（方向键、Enter、Tab、Esc）。应用按钮可拖动调整顺序。另外：开始菜单按其中的文件夹对应用分组（固定的应用在上方，其余应用仍然列出）；启用宽搜索框后可直接在框中输入，结果在其上方打开；内置 CPU 和内存小组件；每个附加显示器的任务栏可以显示各自选定的托盘图标；拖动窗口时点击中键可将其移到下一个显示器。还会安装 [View Bar Spotify](plugins/view-bar-spotify/README.md)，在任务栏上显示正在播放的歌曲（`viewbar` 打开，`viewbar off` 关闭）。
+**对 Windows 的改动：** 隐藏系统任务栏。同时装 **reshell**（快捷键：Win+Ctrl+1/2/3 和 Win+\` 切换桌面（Win+1..9,0 / Win+Shift+1..9,0 打开栏上的应用按钮）、Win+D 显示桌面、Win+I 打开设置、Win+E 打开文件管理器；栏挂了它会把任务栏找回来）、**rs-du**，以及 PowerShell 配置文件里的一段（`zoxide`、`grep`=rg、`ll`=eza、`cat`=bat；没装就什么都不做）。同时安装了 **rust-settings** 时，**任务栏设置** 会打开 WinRust 设置中的 **Topbar** 页面（8 卡片布局、实时预览、原生栏菜单编辑器以及时钟和音量图标显示开关）。未安装 **rust-settings** 时，齿轮（或任务栏右键菜单里的**任务栏设置**）打开独立设置窗口，左侧是分区：主题与颜色（样式、栏和 WinRust 窗口的任何颜色、栏的不透明度）、已保存的外观（保存自己的一套外观并在其间切换）、位置与大小（底部 / 顶部 / 左侧 / 右侧、自动隐藏、栏、图标和文字的大小）、任务栏按钮（居中或像 Windows 10 那样靠左、开始按钮放在最左角、显示哪些按钮）、窗口与通知（吸附、平铺、每个显示器都有任务栏、Alt+Tab）、语言和重置；更改立即生效，也可以用键盘操作（方向键、Enter、Tab、Esc）。应用按钮可拖动调整顺序。另外：开始菜单按其中的文件夹对应用分组（固定的应用在上方，其余应用仍然列出）；启用宽搜索框后可直接在框中输入，结果在其上方打开；内置 CPU 和内存小组件；每个附加显示器的任务栏可以显示各自选定的托盘图标；拖动窗口时点击中键可将其移到下一个显示器。
 
 </details>
 
@@ -388,7 +383,6 @@ flowchart LR
     search["rust-search"]
     launcher["rs-launcher"]
     oxid["oxid-settings"]
-    spotify["view-bar-spotify"]
   end
 
   subgraph tools["应用与工具"]
@@ -415,7 +409,6 @@ flowchart LR
   topbar --> reshell
   topbar --> rsdu
   topbar --> oxid
-  topbar --> spotify
   explorer --> rsshell
   search --> launcher
   taskmgr --> rsdu
@@ -472,7 +465,6 @@ plugin-launcher update <plugin>|all        (在 cargo target\release 构建中�
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes [--settings] (全部移除)
 plugin-launcher try [分钟]               (从临时文件夹试用任务栏 15 分钟，之后一切恢复原样)
-plugin-launcher autoupdate               (立刻检查一次更新：WinRust-update 任务跑的就是它)
 ```
 
 只预览安装内容而不做任何更改：`plugin-launcher install <plugin>...|all --dry-run --json`。

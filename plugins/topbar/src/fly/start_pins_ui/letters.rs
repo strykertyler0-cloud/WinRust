@@ -149,7 +149,7 @@ fn first_app_under_letter(nodes: &[StartNode], bucket: &str) -> Option<usize> {
 }
 
 pub(in crate::fly) fn letter_grid_area(w: i32) -> RECT {
-    r(12, list_y(), w - 12, start_vp_bottom())
+    r(MARGIN, list_y(), w - MARGIN, start_vp_bottom())
 }
 
 pub(in crate::fly) fn start_letter_cells(w: i32) -> Vec<LetterCell> {
@@ -187,8 +187,13 @@ pub(in crate::fly) fn start_content_rects(w: i32, layout: &StartLayout) -> Vec<(
                 }
             }
             StartNode::LetterHeader { top, bottom, .. } => {
-                if let Some(rc) = shown(12, top, w - 12, bottom) {
+                if let Some(rc) = shown(MARGIN, top, w - MARGIN, bottom) {
                     nodes_v.push((rc, Act::LetterHeader(node_idx)));
+                }
+            }
+            StartNode::SectionHeader { top, bottom, button: Some(b), .. } => {
+                if let Some(rc) = shown(b.left, top + 6, b.right, bottom - 8) {
+                    nodes_v.push((rc, b.act));
                 }
             }
             StartNode::SectionHeader { .. } => {}
@@ -301,7 +306,7 @@ mod tests {
     #[test]
     fn letter_scroll_target_jumps_clamps_and_handles_missing() {
         let nodes = vec![
-            StartNode::SectionHeader { text: "All", top: 0, bottom: 34, hint: None },
+            StartNode::SectionHeader { text: "All", top: 0, bottom: 34, hint: None, button: None },
             StartNode::LetterHeader { label: "#".into(), top: 34, bottom: 58 },
             StartNode::AppRow { idx: 0, left: 12, top: 58, right: 548, bottom: 98, tile: false },
             StartNode::LetterHeader { label: "M".into(), top: 420, bottom: 444 },

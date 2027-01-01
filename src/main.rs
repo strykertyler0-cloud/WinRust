@@ -10,19 +10,16 @@ extern crate winrust_common;
 use winrust_common as i18n;
 mod cli;
 mod install;
-mod notify_ui;
 mod selection;
 mod task;
 mod ui;
 mod update;
-mod updater_ui;
 use {cli::*, install::*, selection::*, ui::*, update::*};
 use std::{
     cell::Cell,
     env, fs,
     io::Write,
     mem::{size_of, zeroed},
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
     ptr::{null, null_mut},
@@ -51,8 +48,6 @@ const PANEL: u32 = rgb(40, 40, 40);
 const BORDER: u32 = rgb(62, 62, 62);
 const TEXT: u32 = rgb(240, 240, 240);
 const DIM: u32 = rgb(160, 160, 160);
-const ACCENT: u32 = rgb(118, 185, 0);
-const GOOD: u32 = winrust_common::style::GOOD;
 const BAD: u32 = winrust_common::style::BAD;
 const WM_DONE: u32 = WM_APP + 1;
 const WM_MOUSELEAVE: u32 = 0x02A3; // not exported by windows-sys under the enabled features
@@ -256,9 +251,6 @@ thread_local! { static HOVER: Cell<Option<usize>> = const { Cell::new(None) }; }
 fn main() {
     winrust_common::launch::trust_env();
     let args: Vec<String> = winrust_common::launch::args().skip(1).collect();
-    if notify_ui::handle_mode_args(&args) {
-        return;
-    }
     if !args.is_empty() {
         std::process::exit(cli(&args));
     }
@@ -279,12 +271,6 @@ fn main() {
         let title = wide("WinRust");
         let hwnd = CreateWindowExW(0, cls.as_ptr(), title.as_ptr(), style | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, null_mut(), null_mut(), hi, null());
         winrust_common::icons::apply(hwnd, 1);
-        let h = hwnd as isize;
-        thread::spawn(move || {
-            if update::look_for_update().is_some() {
-                InvalidateRect(h as HWND, null(), 0);
-            }
-        });
         DwmSetWindowAttribute(hwnd, 20, &1i32 as *const i32 as *const _, 4); // dark title bar
         DwmSetWindowAttribute(hwnd, 35, &ui::HEAD as *const u32 as *const _, 4); // caption colour = the header's (Win11; ignored on Win10)
         let mut m: MSG = zeroed();

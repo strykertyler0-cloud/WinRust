@@ -22,7 +22,7 @@ fn profile_wheel() {
         for n in 0..110 {
             APP.with_borrow_mut(|a| a.scroll = if n < 55 { (n + 1) * 4 } else { (110 - n) * 4 });
             let start = std::time::Instant::now();
-            let (_, _, ok) = render(null_mut(), dc, rc, false, true, band);
+            let (_, ok) = render(null_mut(), dc, rc, false, band);
             assert!(ok);
             GdiFlush();
             if n >= 10 { samples.push(start.elapsed().as_secs_f64() * 1000.0); }

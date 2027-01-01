@@ -1,5 +1,5 @@
 //! The rows shown on Personalization only while the Caelestia style is on. They edit `caelestia.ini`.
-use crate::{APP, Op, PERSONAL_PAGE, Row, note};
+use crate::{APP, Op, THEMES_PAGE, Row, note};
 use winrust_common::style::{self as st, caelestia_ini};
 
 /// The values of `mode=`, in the order of the list.
@@ -51,7 +51,7 @@ fn set(rows: &mut Vec<Row>, on: bool) -> bool {
     let at = rows.iter().position(ours);
     match (on, at) {
         (true, None) => {
-            let after = rows.iter().position(|r| matches!(r, Row::Cycle(_, _, Op::Appearance(super::Appearance::Grain))));
+            let after = rows.iter().rposition(|r| matches!(r, Row::Styles(_) | Row::Cycle(_, _, Op::Gallery | Op::Appearance(_))));
             let Some(after) = after else { return false };
             rows.insert(after + 1, row());
         }
@@ -72,8 +72,8 @@ pub(crate) fn sync_rows(rows: &mut Vec<Row>) {
 pub(crate) fn sync() -> bool {
     let on = st::caelestia();
     APP.with_borrow_mut(|a| {
-        if !a.pages.get_mut(PERSONAL_PAGE).is_some_and(|p| set(&mut p.rows, on)) { return false; }
-        if a.home || a.page != PERSONAL_PAGE { return false; }
+        if !a.pages.get_mut(THEMES_PAGE).is_some_and(|p| super::appearance::sync_rows(&mut p.rows) | set(&mut p.rows, on)) { return false; }
+        if a.page != THEMES_PAGE { return false; }
         // the rows below have moved
         (a.hover, a.keyed, a.pick, a.found, a.armed) = (None, None, None, None, None);
         true

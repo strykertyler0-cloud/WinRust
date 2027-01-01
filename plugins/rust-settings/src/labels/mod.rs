@@ -24,26 +24,19 @@ pub(super) fn gb(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
 }
 
-/// The page a name or an ms-settings: address points at; the first page when nothing matches or the page is hidden.
+/// The page a name or an ms-settings: address points at; the page above it when this PC does not have it, the first one when
+/// nothing is called so.
 pub(super) fn page_for(arg: &str) -> usize {
-    page_for_with(arg, topbar_installed())
+    page_for_with(arg, page_visible)
 }
 
-pub(super) fn page_for_with(arg: &str, has_topbar: bool) -> usize {
-    let a = arg.to_ascii_lowercase();
-    // "ms-settings:defaultapps" also contains another page's word "apps"
-    if a.contains("defaultapps") {
-        return DEFAULT_APPS_PAGE;
+pub(super) fn page_for_with(arg: &str, visible: impl Fn(usize) -> bool) -> usize {
+    let mut at = tree::named(arg).unwrap_or(0);
+    while !visible(at) {
+        let Some(up) = tree::parent(at) else { return 0 };
+        at = up;
     }
-    // "winrust-update://..." and "ms-settings:winrust-updates" also contain Windows Update's word "update"
-    if a.contains("winrust") {
-        return WINRUST_UPDATE_PAGE;
-    }
-    if a.contains("personalization-background") || a.contains("lockscreen") {
-        return WALL_PAGE; // "personalization-background" also says "personal"
-    }
-    let idx = PAGE_KEYS.iter().position(|ks| ks.iter().any(|k| a.contains(k))).unwrap_or(0);
-    if page_visible_with(idx, has_topbar) { idx } else { 0 }
+    at
 }
 
 pub(super) fn res_text() -> String {

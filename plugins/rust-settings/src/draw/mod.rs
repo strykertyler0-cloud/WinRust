@@ -43,6 +43,15 @@ pub(super) fn theme_for(p: &winrust_common::style::Pal, s: winrust_common::style
             square: s.square(), glass: false, light, themed: false, online: None, good, warn, bad, on_accent: white,
         };
     }
+    if s.is_win11() && custom.is_none() {
+        // the surfaces of Windows' own Settings
+        let accent = p.accent;
+        let (bg, card, sep) = if light { (rgb(243, 243, 243), rgb(251, 251, 251), rgb(229, 229, 229)) } else { (rgb(32, 32, 32), rgb(43, 43, 43), rgb(29, 29, 29)) };
+        return Theme {
+            bg, card, sep, hover: mix(card, p.text, 0.045), accent, fg: p.text, dim: if light { rgb(96, 96, 96) } else { rgb(197, 197, 197) }, off: mix(card, p.text, 0.3),
+            square: s.square(), glass: false, light, themed: false, online: None, good, warn, bad, on_accent: if light { white } else { 0 },
+        };
+    }
     let base = st::ALL.iter().position(|&v| v == s).map_or(p, |i| &st::PALS[i]);
     let glass = glass::use_aurora(s, aurora_on);
     if !glass {
@@ -93,18 +102,23 @@ pub(super) unsafe fn text(dc: HDC, font: isize, s: &str, r: RECT, color: u32, fl
     }
 }
 
-/// Draws a row label, optionally stacked with a muted subtitle inside `ROW_H`.
-pub(super) fn row_label(ink: &mut Ink, label: &str, hint: Option<&str>, r: RECT, lr: RECT, fg: u32, dim: u32, p: &dyn Fn(i32) -> i32) {
+pub(crate) const BODY: f32 = 14.0;
+pub(crate) const SMALL: f32 = 12.0;
+pub(crate) const TITLE: f32 = 28.0;
+
+/// Draws a row label, with a muted line below it when there is a description; both are centred in the row.
+pub(crate) fn row_label(ink: &mut Ink, label: &str, hint: Option<&str>, r: RECT, lr: RECT, fg: u32, dim: u32, p: &dyn Fn(i32) -> i32) {
     if let Some(h) = hint.filter(|s| !s.is_empty()) {
-        ink.body(14.5, label, RECT { top: r.top + p(7), bottom: r.top + p(29), ..lr }, fg, DT_LEFT);
-        ink.body(12.0, h, RECT { top: r.top + p(27), bottom: r.bottom - p(7), ..lr }, dim, DT_LEFT);
+        let mid = (r.top + r.bottom) / 2;
+        ink.body(BODY, label, RECT { top: mid - p(19), bottom: mid + p(1), ..lr }, fg, DT_LEFT);
+        ink.body(SMALL, h, RECT { top: mid + p(1), bottom: mid + p(18), ..lr }, dim, DT_LEFT);
     } else {
-        ink.body(14.5, label, lr, fg, DT_LEFT);
+        ink.body(BODY, label, lr, fg, DT_LEFT);
     }
 }
 
 /// Width of one line of `s` in `font` (device px).
-pub(super) unsafe fn text_width(dc: HDC, font: isize, s: &str) -> i32 {
+pub(crate) unsafe fn text_width(dc: HDC, font: isize, s: &str) -> i32 {
     unsafe {
         SelectObject(dc, font as _);
         winrust_common::dwrite::measure_text(dc, s, 0, DT_SINGLELINE | DT_NOPREFIX).0
@@ -119,7 +133,7 @@ pub(crate) fn inset(r: RECT, n: i32) -> RECT {
 pub(super) fn col(cw: i32, dpi: i32) -> (i32, i32) {
     let p = |v: i32| v * dpi / 96;
     let avail = (cw - p(SIDE)).max(0);
-    let w = (avail - p(48)).min(p(COL_MAX)).max(avail.min(p(200)));
+    let w = (avail - p(49)).min(p(COL_MAX)).max(avail.min(p(200)));
     let l = p(SIDE) + (avail - w) / 2;
     (l, l + w)
 }
@@ -157,22 +171,10 @@ impl ScrollArea {
     }
 }
 
-/// Return to the compact list or the parent of a nested page.
-pub(super) fn show_back(a: &App) -> bool {
-    !a.home && (mini::back() || (a.page == BT_PAGE && bt::picker_open()) || (a.page == SECURITY_PAGE && !security::is_home()) || (a.page == TOPBAR_PAGE && !topbar_opts::is_home()))
-}
-
-pub(super) fn back_rect(cw: i32, dpi: i32) -> RECT {
+/// Left and right end of a row's slider in a card from `l` to `r`.
+pub(super) fn track_in(l: i32, r: i32, dpi: i32) -> (i32, i32) {
     let p = |v: i32| v * dpi / 96;
-    let l = col(cw, dpi).0;
-    RECT { left: l - p(4), top: p(30), right: l + p(32), bottom: p(66) }
-}
-
-/// Left and right end of a row's slider for a client width `cw`.
-pub(super) fn track(cw: i32, dpi: i32) -> (i32, i32) {
-    let p = |v: i32| v * dpi / 96;
-    let (l, r) = col(cw, dpi);
-    (r - p(24) - p(240).min((r - l) / 2), r - p(24))
+    (r - p(24) - p(240).min((r - l) * 2 / 5), r - p(24))
 }
 
 /// The volume (0..=1) a click or drag at `x` means.
@@ -215,13 +217,10 @@ pub(super) fn frame_color(t:&Theme) -> u32 {
 pub(super) unsafe fn frame(hwnd: HWND) {
     use windows_sys::Win32::Graphics::Dwm::*;
     let t = theme();
-    let compact = mini::active();
     let set = |attr: i32, v: u32| unsafe { DwmSetWindowAttribute(hwnd,attr as u32,&v as *const u32 as _,4) };
     set(DWMWA_USE_IMMERSIVE_DARK_MODE,!t.light as u32);
-    // DWM draws its own smaller corners outside our shaped popup. Only the
-    // normal window should have a non-client border and compositor rounding.
-    set(DWMWA_BORDER_COLOR,if compact { DWMWA_COLOR_NONE } else { if t.themed { t.sep } else { frame_color(&t) } });
-    let corner = if compact || t.square { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+    set(DWMWA_BORDER_COLOR,if t.themed { t.sep } else { frame_color(&t) });
+    let corner = if t.square { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
     set(DWMWA_WINDOW_CORNER_PREFERENCE,corner as u32);
     // The Settings window starts opaque. Remove layering again when the preset is disabled.
     let alpha = window_alpha(t.themed, winrust_common::style::atmos::config().transparency);
@@ -251,7 +250,7 @@ pub(super) fn refresh_fonts() {
         }
         let font = |h: f32, w: i32, face: &str| unsafe { CreateFontW(-((h * a.dpi as f32 / 96.0).round() as i32), 0, 0, 0, w, 0, 0, 0, 1, 0, 0, 5, 0, wide(face).as_ptr()) as isize };
         let icons = winrust_common::style::icon_face();
-        let new = [font(14.5, 400, face), font(25.0, 600, face), font(16.0, 400, icons), font(12.0, 400, face), font(14.5, 600, face), font(13.0, 400, icons), font(10.0, 400, icons)];
+        let new = [font(BODY, 400, face), font(TITLE, 600, face), font(16.0, 400, icons), font(12.0, 400, face), font(BODY, 600, face), font(13.0, 400, icons), font(10.0, 400, icons)];
         for f in a.fonts.into_iter().filter(|&f| f != 0) {
             unsafe { DeleteObject(f as _) };
         }
@@ -275,6 +274,8 @@ pub(super) fn bar(cw: i32, ch: i32, dpi: i32) -> (RECT, RECT) {
     (r, e)
 }
 mod cache;
+mod glyphs;
+mod hero;
 mod ink;
 mod menu_ui;
 mod paint;
@@ -286,11 +287,12 @@ mod video;
 pub(super) mod wheel;
 
 pub(super) use cache::clear_caches;
+pub(super) use hero::{avatar, link as hero_link, network as hero_network};
 #[cfg(test)]
 pub(super) use cache::scaled_wallpaper;
 pub(super) use ink::Ink;
-pub(super) use menu_ui::{menu_row, paint_detail, paint_item};
-pub(super) use paint::{invalidate_sidebar, invalidate_scroll, paint, prepare_large};
+use menu_ui::{end_box, menu_row, paint_detail, paint_item};
+pub(super) use paint::{invalidate_sidebar, invalidate_scroll, paint};
 pub(super) use same::page_unchanged;
 pub(super) use values::stale;
 
@@ -310,10 +312,10 @@ mod tests {
     #[test]
     fn the_content_column_stays_beside_the_sidebar_at_every_scale() {
         for dpi in [96, 120, 144, 192] {
-            for w in [680, 940, 1010, 2200] {
+            for w in [760, 940, 1010, 2200] {
                 let (l, r) = col(w * dpi / 96, dpi);
                 assert!(l >= SIDE * dpi / 96 && r <= w * dpi / 96 && r > l && r - l <= COL_MAX * dpi / 96);
-                let (tl, tr) = track(w * dpi / 96, dpi);
+                let (tl, tr) = track_in(l, r, dpi);
                 assert!(l < tl && tl < tr && tr < r);
             }
         }
@@ -344,7 +346,7 @@ mod tests {
         let light = theme_for(pal(Style::Win11Light), Style::Win11Light, None, false, rgb(255, 255, 255));
         assert!(!light.glass && light.light);
         assert_eq!(light.bg, rgb(243, 243, 243));
-        assert_eq!(light.card, rgb(255, 255, 255));
+        assert_eq!(light.card, rgb(251, 251, 251));
     }
 
     #[test]

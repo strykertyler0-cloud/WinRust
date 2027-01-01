@@ -3,7 +3,6 @@
 use crate::*;
 mod explorer;
 mod journal;
-mod lyrics;
 use winrust_common::install::owned;
 mod put;
 mod search;
@@ -200,7 +199,7 @@ pub(crate) fn install_plugin(i: usize) -> Result<String, String> {
         log(&format!("{}: {rollback}", p.name));
         return Err(format!("{e} ({rollback})"));
     }
-    updater_sync(); // first install: the WinRust-update task appears (a failure is a warning)
+    keep_own_copy(); // first install: the copy "Installed apps" removes WinRust with (a failure is a warning)
     let w = WARN.lock().unwrap().clone();
     log(&format!("{}: {} {}", p.name, if was { tr!("installer.updated") } else { tr!("installer.installed") }, w.join(" | ")));
     let note = if w.is_empty() { String::new() } else { trf!("installer.warnings_see_programdata_plugin_launcher", w.len()) };
@@ -214,7 +213,7 @@ pub(crate) fn uninstall_plugin(i: usize) -> Result<String, String> {
     WARN.lock().unwrap().clear();
     init_soft();
     uninst().inspect_err(|e| log(&trf!("installer.uninstall_error", p.name, e = e)))?;
-    updater_sync();
+    keep_own_copy();
     let w = WARN.lock().unwrap().clone();
     log(&format!("{}: {} {}", p.name, tr!("installer.removed"), w.join(" | ")));
     let note = if w.is_empty() { String::new() } else { trf!("installer.warnings_see_programdata_plugin_launcher", w.len()) };
@@ -309,7 +308,7 @@ pub(crate) fn rollback_with(settings: Settings, mut on_result: impl FnMut(usize,
             }
         }
     }
-    updater_sync(); // nothing left: the update task and the installer copy go too
+    keep_own_copy(); // nothing left: the installer copy goes too
     if errs.is_empty() && !PLUGINS.iter().any(|p| (p.installed)() || leftovers(p.name)) {
         sweep(settings);
     }

@@ -74,7 +74,7 @@ mod tests {
         assert!(rows_only(Some(Act::LetterHeader(2)), Some(Act::App(1))));
         assert!(rows_only(Some(Act::JumpLetter(0)), Some(Act::JumpLetter(5))));
         assert!(!rows_only(Some(Act::App(1)), Some(Act::Power(3)))); // the hint beside the buttons changes too
-        assert!(!rows_only(Some(Act::Store), None));
+        assert!(!rows_only(Some(Act::Keyboard), None));
         assert!(!rows_only(Some(Act::App(1)), Some(Act::PinGroupBackdrop)));
     }
 

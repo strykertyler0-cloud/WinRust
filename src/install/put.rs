@@ -37,6 +37,31 @@ fn reserve(dst: &Path) -> io::Result<PathBuf> {
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
+/// Puts the finished copy in place. A program that runs, or that its watcher starts again the moment it is ended, cannot be
+/// overwritten, only renamed: it is moved aside and goes with the next clean-up.
+fn replace(tmp: &Path, dst: &Path) -> io::Result<()> {
+    match fs::rename(tmp, dst) {
+        Err(e) if matches!(e.raw_os_error(), Some(32 | 5)) && dst.is_file() => {
+            let old = staging::aside(dst);
+            fs::rename(dst, &old).map_err(|_| e)?;
+            if let Err(e) = fs::rename(tmp, dst) {
+                let _ = fs::rename(&old, dst);
+                return Err(e);
+            }
+            let _ = fs::remove_file(&old);
+            Ok(())
+        }
+        result => result,
+    }
+}
+
+/// Removes what `replace` moved aside, once its program has been ended.
+pub(crate) fn clear_aside(dst: &Path) {
+    for (_, old) in staging::olds(dst) {
+        let _ = retry(|| fs::remove_file(&old));
+    }
+}
+
 /// A failed direct copy can delete the installed exe. Retry the copy into one reserved
 /// sibling, then retry only the rename while Windows releases the previous executable.
 pub(crate) fn put(src: &Path, dst: &Path) -> Result<(), String> {
@@ -47,7 +72,7 @@ pub(crate) fn put(src: &Path, dst: &Path) -> Result<(), String> {
     let tmp = retry(|| reserve(dst)).map_err(|e| format!("{}: {e}", dst.display()))?;
     retry(|| fs::copy(src, &tmp))
         .map_err(|e| staged(src).err().unwrap_or_else(|| format!("{}: {e}", dst.display())))
-        .and_then(|_| retry(|| fs::rename(&tmp, dst)).map_err(|e| format!("{}: {e}", dst.display())))
+        .and_then(|_| retry(|| replace(&tmp, dst)).map_err(|e| format!("{}: {e}", dst.display())))
         .map_err(|mut err| {
             if let Err(e) = retry(|| fs::remove_file(&tmp)) && e.kind() != io::ErrorKind::NotFound {
                 err.push_str(&format!("; {}: {e}", tmp.display()));
@@ -106,6 +131,28 @@ mod tests {
         assert!(put(&src, &dst).is_err());
         drop(busy);
         assert_eq!(fs::read(&dst).unwrap(), b"old");
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 2);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_running_program_is_replaced_and_its_old_copy_goes_once_it_has_ended() {
+        let d = dir("running");
+        let (src, dst) = (d.join("tmp.exe"), d.join("installed.exe"));
+        fs::write(&src, b"new").unwrap();
+        fs::copy(winrust_common::launch::system_program("ping"), &dst).unwrap();
+        let mut runs = std::process::Command::new(&dst).args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let t = std::time::Instant::now();
+        let r = put(&src, &dst);
+        assert!(t.elapsed() < Duration::from_secs(3), "no waiting for it to end");
+        let alive = runs.try_wait().unwrap().is_none();
+        let (now, old) = (fs::read(&dst), d.join("installed.exe.old").is_file());
+        runs.kill().unwrap();
+        runs.wait().unwrap();
+        r.unwrap();
+        assert!(alive && old);
+        assert_eq!(now.unwrap(), b"new");
+        clear_aside(&dst);
         assert_eq!(fs::read_dir(&d).unwrap().count(), 2);
         let _ = fs::remove_dir_all(&d);
     }

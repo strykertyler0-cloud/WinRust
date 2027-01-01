@@ -1,7 +1,8 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 
 use super::*;
-use super::start_tiles::{tile_inset, subtle_hover, draw_stack_on_outline, draw_store_banner, draw_pin_tile, draw_tile_label, draw_list_row_text, draw_drag_ghost, draw_start_footer};
+use super::start_tiles::{tile_inset, subtle_hover, draw_stack_on_outline, draw_pin_tile, draw_tile_label, draw_list_row_text, draw_drag_ghost};
+use super::start_foot::{draw_power_menu, draw_start_footer};
 use super::start_rail::draw_start_letter_rail;
 #[allow(clippy::too_many_arguments)]
 pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32, f_txt: HFONT, f_small: HFONT, f_glyph: HFONT, f_semi: HFONT, f_title: HFONT, f_label: HFONT) {
@@ -14,24 +15,28 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
     let q = QUERY.with_borrow(|q| q.clone());
     if show_start_search() && RectVisible(dc, &r(0, 0, cw, start_top())) != 0 {
         // Search bar
-        surface(dc, r(20, 20, cw - 20, 56), card, sc(36));
+        let box_rc = r(MARGIN, SEARCH_Y, cw - MARGIN, SEARCH_Y + 36);
+        if q.is_empty() {
+            surface(dc, box_rc, card, sc(36));
+        } else { // a fine ring in the accent colour while something is typed
+            fill(dc, box_rc, mix(card, pal().accent, 0.7), sc(36));
+            fill(dc, inset(box_rc, sc(1).max(1)), card, sc(34));
+        }
         SelectObject(dc, f_glyph);
-        text(dc, "\u{E721}", r(28, 20, 56, 56), pal().dim, DT_CENTER);
+        text(dc, "\u{E721}", RECT { left: box_rc.left + sc(8), right: box_rc.left + sc(40), ..box_rc }, pal().dim, DT_CENTER);
         SelectObject(dc, f_txt);
-        let field = r(64, 20, if show_start_kbd() { cw - 64 } else { cw - 28 }, 56);
+        let field = start_search_rect(cw, h).unwrap_or(box_rc);
         if !ime::paint(dc, &q, field) {
             text(dc, tr!("topbar.type_to_search_apps"), field, pal().dim, DT_LEFT);
         }
         if show_start_kbd() {
-            let (kr, ka) = (r(cw - 58, 24, cw - 26, 52), Act::Keyboard);
+            let (kr, ka) = (start_kbd_rect(cw), Act::Keyboard);
             g(ka, kr, card, mix(card, pal().text, 0.1), sc(14));
             SelectObject(dc, f_glyph);
             text(dc, "\u{E765}", kr, if hot(ka) { icon_ink() } else { pal().dim }, DT_CENTER);
             SelectObject(dc, f_txt);
         }
     }
-    // Optional mod store banner
-    if store_on() { draw_store_banner(dc, cw, card, hot(Act::Store), f_glyph, f_txt, f_small); }
     let vp_top = list_y();
     let vp_bot = start_vp_bottom();
     let hov = subtle_hover();
@@ -41,7 +46,8 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
         IntersectClipRect(dc, 0, sc(vp_top), sc(cw), sc(vp_bot));
         paint_start_letters(dc, cw, over, hov, f_title, f_semi, f_txt);
         RestoreDC(dc, saved);
-        if RectVisible(dc, &r(0, vp_bot, cw, h)) != 0 { draw_start_footer(dc, cw, h, f_glyph, f_small, over); }
+        draw_start_footer(dc, cw, h, f_glyph, f_txt, f_small, over);
+        draw_power_menu(dc, cw, h, f_glyph, f_txt, over);
         if phone::panel_on() { paint_phone_panel(dc, w, h, card, over, f_glyph, f_txt, f_small, f_semi); }
         return;
     }
@@ -61,19 +67,19 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
 
     if layout.pin_count == 0 && layout.app_count == 0 {
         if q.is_empty() {
-            text(dc, tr!("topbar.nothing_here_yet_2"), r(24, vp_top + START_HEADER_H, cw - 24, vp_top + START_HEADER_H + 30), pal().text, DT_LEFT);
-            text(dc, tr!("topbar.drag_an_app_or_file_onto_the_start_butto"), r(24, vp_top + START_HEADER_H + 30, cw - 24, vp_top + START_HEADER_H + 58), pal().dim, DT_LEFT);
-            text(dc, tr!("topbar.or_search_an_app_and_right_click_it_add"), r(24, vp_top + START_HEADER_H + 58, cw - 24, vp_top + START_HEADER_H + 86), pal().dim, DT_LEFT);
+            text(dc, tr!("topbar.nothing_here_yet_2"), r(HEAD_X, vp_top + START_HEADER_H, cw - HEAD_X, vp_top + START_HEADER_H + 30), pal().text, DT_LEFT);
+            text(dc, tr!("topbar.drag_an_app_or_file_onto_the_start_butto"), r(HEAD_X, vp_top + START_HEADER_H + 30, cw - HEAD_X, vp_top + START_HEADER_H + 58), pal().dim, DT_LEFT);
+            text(dc, tr!("topbar.or_search_an_app_and_right_click_it_add"), r(HEAD_X, vp_top + START_HEADER_H + 58, cw - HEAD_X, vp_top + START_HEADER_H + 86), pal().dim, DT_LEFT);
         } else {
-            text(dc, tr!("topbar.no_apps_found"), r(24, vp_top, cw - 24, vp_top + 40), pal().dim, DT_LEFT);
+            text(dc, tr!("topbar.no_apps_found"), r(HEAD_X, vp_top, cw - HEAD_X, vp_top + 40), pal().dim, DT_LEFT);
         }
     }
 
     let now = std::time::Instant::now();
     for (node_idx, node) in layout.nodes.iter().enumerate() {
         match node {
-            StartNode::SectionHeader { text: heading, top, bottom, hint } => {
-                let rc = start_node_rect(24, *top + 2, cw - 24, *bottom - 6, sy);
+            StartNode::SectionHeader { text: heading, top, bottom, hint, button } => {
+                let rc = start_node_rect(HEAD_X, *top + 4, cw - HEAD_X, *bottom - 6, sy);
                 if RectVisible(dc, &rc) != 0 {
                     SelectObject(dc, f_semi);
                     text(dc, heading, rc, pal().text, DT_LEFT);
@@ -85,16 +91,24 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
                             text(dc, label, area, pal().dim, DT_LEFT);
                         }
                     }
+                    if let Some(b) = button {
+                        let rc = start_node_rect(b.left, *top + 7, b.right, *bottom - 9, sy);
+                        let rest = mix(pal().bg, card, 0.8);
+                        surface(dc, rc, rest, sc(8));
+                        glow(dc, 1_009_950 + (b.act == Act::StartView) as i32, hot(b.act), rc, rest, mix(card, pal().text, 0.08), sc(8));
+                        SelectObject(dc, f_small);
+                        text(dc, b.label, rc, pal().text, DT_CENTER);
+                    }
                     SelectObject(dc, f_txt);
                 }
             }
             StartNode::LetterHeader { label, top, bottom } => {
-                let row_rc = start_node_rect(12, *top, cw - 12, *bottom, sy);
+                let row_rc = start_node_rect(MARGIN, *top, cw - MARGIN, *bottom, sy);
                 if RectVisible(dc, &row_rc) != 0 {
                     let is_hot = !drag_on && over == Some(Act::LetterHeader(node_idx));
                     row_glow(dc, 5_000_000 + node_idx as i32, is_hot, row_rc, pal().bg, hov, sc(6));
                     SelectObject(dc, f_label);
-                    text(dc, label, start_node_rect(24, *top, cw - 24, *bottom, sy), pal().text, DT_LEFT);
+                    text(dc, label, start_node_rect(HEAD_X, *top, cw - HEAD_X, *bottom, sy), pal().accent, DT_LEFT);
                     SelectObject(dc, f_txt);
                 }
             }
@@ -138,7 +152,7 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
                     let age = now_ms().saturating_sub(j.1) as f32 / 1200.0;
                     if age < 1.0 && !j.0.is_empty() && app.path == wide(&j.0) { (1.0 - age) * (1.0 - age) } else { 0.0 }
                 });
-                let sel = chosen && (layout.pin_count + *idx) == SEL.get() && OPEN_PIN_GROUP.get().is_none();
+                let sel = (chosen || !q.is_empty()) && (layout.pin_count + *idx) == SEL.get() && OPEN_PIN_GROUP.get().is_none();
                 let base = if sel { mix(pal().bg, pal().accent, 0.12) } else { pal().bg };
                 if pulse > 0.0 || sel {
                     BUSY.set(BUSY.get() || pulse > 0.0);
@@ -149,7 +163,7 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
                 if sel && !*tile {
                     fill(dc, RECT { left: rc.left, top: rc.top + sc(10), right: rc.left + sc(3), bottom: rc.bottom - sc(10) }, pal().accent, sc(3));
                 }
-                let recent = layout.horizontal_recent && *idx < layout.recent_count;
+                let recent = *tile && *idx < layout.recent_count;
                 let icon_size = if recent { icons.recent.min((rc.right - rc.left - sc(8)).max(1)) } else if *tile { icons.pin } else { icons.list };
                 let folder = app.path_str.strip_prefix(GROUP);
                 if folder.is_some() {
@@ -160,7 +174,7 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
                 } else {
                     let ic = cached_icon(&app.path, icons.pin);
                     if !ic.is_null() {
-                        let (ix, iy) = if *tile { ((rc.left + rc.right - icon_size) / 2, rc.top + sc(if recent { 7 } else { 10 })) } else { (rc.left + sc(12), (rc.top + rc.bottom - icon_size) / 2) };
+                        let (ix, iy) = if *tile { ((rc.left + rc.right - icon_size) / 2, rc.top + sc(if recent { 7 } else { 9 })) } else { (rc.left + sc(12), (rc.top + rc.bottom - icon_size) / 2) };
                         crate::mac::draw_icon(dc, ic, ix as f32, iy as f32, icon_size as f32, 0.0);
                     }
                 }
@@ -172,7 +186,7 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
                     SelectObject(dc, f_txt);
                     continue;
                 }
-                let kind = if sel && !q.is_empty() { "Enter ↵" } else if app.is_store { tr!("topbar.app") } else { "" };
+                let kind = if sel && !q.is_empty() { "Enter ↵" } else { "" };
                 draw_list_row_text(dc, rc, rc.left + sc(46), &app.name, kind, f_txt, f_small);
             }
         }
@@ -185,9 +199,8 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
 
     RestoreDC(dc, saved);
     draw_start_letter_rail(dc, cw, &layout, sy, vp_top, vp_bot, card, f_txt, f_semi, f_small, over);
-    if RectVisible(dc, &r(0, vp_bot, cw, h)) != 0 {
-        draw_start_footer(dc, cw, h, f_glyph, f_small, over);
-    }
+    draw_start_footer(dc, cw, h, f_glyph, f_txt, f_small, over);
+    draw_power_menu(dc, cw, h, f_glyph, f_txt, over);
 
     if q.is_empty() {
         paint_open_group(dc, cw, h, &apps, card, f_small, f_txt, f_title, icons.pin, active_drag);

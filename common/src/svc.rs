@@ -50,6 +50,14 @@ pub fn start_mode(name: &str) -> Option<&'static str> {
     .flatten()
 }
 
+/// Whether the service runs now.
+pub fn running(name: &str) -> bool {
+    with(name, SERVICE_QUERY_STATUS, |s| unsafe {
+        let mut st: SERVICE_STATUS = std::mem::zeroed();
+        QueryServiceStatus(s, &mut st) != 0 && st.dwCurrentState == SERVICE_RUNNING
+    }).unwrap_or(false)
+}
+
 /// Sets the start mode (`start_mode`'s words). Returns the Win32 error code on failure.
 pub fn set_start_err(name: &str, mode: &str) -> Result<(), u32> {
     let (ty, delayed) = match mode {

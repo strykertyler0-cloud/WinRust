@@ -17,7 +17,7 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
         match msg {
             WM_ENDSESSION if wp != 0 => winrust_common::night_light::shutdown(),
             WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_SETTINGCHANGE => frame::forget_rate(),
-            WM_SIZE if !mini::active() && wp as u32 == SIZE_MINIMIZED => {
+            WM_SIZE if wp as u32 == SIZE_MINIMIZED => {
                 // There may be no final paint to stop the animation thread.
                 // Leave the display rollback countdown and operation timeouts alone.
                 frame::set_animating(hwnd, 60, false);
@@ -25,13 +25,13 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
                 bt::stop(); // nobody sees what it finds; the list stays for when the window is back
                 PAUSED_POLL.set(true);
             }
-            WM_SIZE if !mini::active() && PAUSED_POLL.replace(false) => {
+            WM_SIZE if PAUSED_POLL.replace(false) => {
                 // Refresh once after restore. The handler restores its 4 s interval.
                 SetTimer(hwnd, 2, 50, None);
             }
             _ => {}
         }
-        if let Some(r) = mini::message(hwnd, msg, wp, lp) { return r; }
+        if let Some(r) = reopen::message(hwnd, msg, wp, lp) { return r; }
         if let Some(r) = chrome::message(hwnd, msg, wp, lp) {
             return r;
         }
@@ -83,7 +83,6 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 0
             }
             winrust_common::night_light::SETTINGS_CHANGED => {
-                overview::refresh_night();
                 InvalidateRect(hwnd, null(), 0);
                 0
             }
@@ -91,13 +90,7 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 cancel_night_drag(hwnd);
                 DefWindowProcW(hwnd, msg, wp, lp)
             }
-            overview::WM_SNAP => {
-                overview::take(APP.with_borrow(|a| a.drag.is_some()));
-                InvalidateRect(hwnd, null(), 0);
-                0
-            }
             WM_DISPLAYCHANGE => {
-                overview::read_display();
                 InvalidateRect(hwnd, null(), 0);
                 0
             }
@@ -112,18 +105,17 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 if fields::setting_app_search() {
                     return 0;
                 }
+                InvalidateRect(lp as HWND, null(), 1); // the placeholder comes and goes
                 let text = edit_text(lp);
                 APP.with_borrow_mut(|a| filter_apps(a, &text));
                 refresh_page(hwnd);
                 0
             }
-            WM_COMMAND if wp & 0xffff == sidebar::NAV_SEARCH as usize && lp != 0 => {
+            WM_COMMAND if wp & 0xffff == searchbox::NAV_SEARCH as usize && lp != 0 => {
                 match (wp >> 16) as u32 {
                     EN_CHANGE => {
                         let text = edit_text(lp);
-                        if APP.with_borrow(|a| a.nav_query.is_empty()) { topbar_opts::refresh_index(); }
-                        APP.with_borrow_mut(|a| (a.nav_query, a.nav_scroll, a.nav_hover) = (text, 0, None));
-                        InvalidateRect(hwnd, null(), 0);
+                        searchbox::typed(hwnd, text);
                     }
                     // left empty: the hint comes back (posted, the field is still in use here)
                     EN_KILLFOCUS if GetWindowTextLengthW(lp as HWND) == 0 => _ = PostMessageW(hwnd, WM_NAV_KEY, VK_ESCAPE as usize, 0),
@@ -132,13 +124,13 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 0
             }
             WM_NAV_KEY => {
-                sidebar::key(hwnd, wp as u16);
+                searchbox::key(hwnd, wp as u16);
                 0
             }
             WM_CTLCOLOREDIT => {
                 let t = theme();
                 SetTextColor(wp as HDC, t.fg);
-                let bg = if matches!(GetDlgCtrlID(lp as HWND), APP_SEARCH | sidebar::NAV_SEARCH) { t.card } else { t.bg };
+                let bg = if matches!(GetDlgCtrlID(lp as HWND), APP_SEARCH | searchbox::NAV_SEARCH) { searchbox::ground(&t) } else { t.bg };
                 SetBkColor(wp as HDC, bg);
                 SetDCBrushColor(wp as HDC, bg);
                 GetStockObject(DC_BRUSH) as LRESULT
@@ -168,7 +160,7 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                         APP.with_borrow_mut(|a| a.msg = m);
                     }
                 }
-                if APP.with_borrow(|a| a.page == NET_PAGE) {
+                if APP.with_borrow(|a| is_net(a.page)) {
                     refresh_page(hwnd);
                 }
                 0
@@ -204,9 +196,6 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 }
                 wall::lock::sync_row();
                 refresh_page(hwnd);
-                if wp == 0 { // see `ping_page`
-                    overview::refresh();
-                }
                 0
             }
             frame::WM_ANIM_TICK => {
@@ -260,7 +249,7 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             WM_MOUSEMOVE => on_mousemove(hwnd, lp),
             WM_MOUSELEAVE => {
                 let back = fx::FX.with_borrow_mut(|f| std::mem::take(&mut f.back_hover));
-                let (cleared, nav) = APP.with_borrow_mut(|a| (a.hover.take().is_some(), a.nav_hover.take().is_some()));
+                let (cleared, nav) = APP.with_borrow_mut(|a| (a.hover.take().is_some() | a.crumb.take().is_some(), a.nav_hover.take().is_some()));
                 if cleared || back {
                     InvalidateRect(hwnd, null(), 0);
                 } else if nav {
@@ -286,12 +275,7 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             }
             WM_CHAR => { pick_keys::letter(hwnd, wp); 0 }
             WM_DPICHANGED => display::dpi_changed(hwnd, wp, lp),
-            WM_ASK_DIALOG => {
-                rows::handle_ask_dialog(hwnd);
-                0
-            }
             WM_DESTROY => {
-                rows::drain_ask_dialogs();
                 winrust_common::window_memory::save(hwnd, "settings");
                 frame::shutdown();
                 KillTimer(hwnd, 4);

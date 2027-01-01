@@ -63,13 +63,12 @@ const TRUSTED_MS_SIGNERS: [&str; 5] = [
 ];
 
 /// Относительные пути собственных программ WinRust внутри защищённой папки `%ProgramFiles%`.
-const WINRUST_EXES: [&str; 23] = [
+const WINRUST_EXES: [&str; 22] = [
     r"winrust\winrust.exe",
     r"winrust\winrust updater.exe",
     r"topbar\topbar.exe",
     r"topbar\reshell.exe",
     r"topbar\oxid-settings.exe",
-    r"topbar\rusty-lyrics.exe",
     r"rust-explorer\rust-explorer.exe",
     r"rust-explorer\rs-shell.exe",
     r"winrust-files\rs-files.exe",

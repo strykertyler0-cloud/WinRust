@@ -1,5 +1,5 @@
 use super::*;
-pub(in crate::fly::draw) unsafe fn mac_start(dc: HDC, w: i32, h: i32, hot: &dyn Fn(Act) -> bool, [f_txt, f_small, f_glyph, f_gs, f_semi]: [HFONT; 5]) {
+pub(in crate::fly::draw) unsafe fn mac_start(dc: HDC, w: i32, h: i32, hot: &dyn Fn(Act) -> bool, [f_txt, f_small, f_glyph, f_gs, _f_semi]: [HFONT; 5]) {
     let k = Kind::Start;
     let rs = rects(k);
     let white = rgb(255, 255, 255);
@@ -28,21 +28,6 @@ pub(in crate::fly::draw) unsafe fn mac_start(dc: HDC, w: i32, h: i32, hot: &dyn 
         fill(dc, r(0, 66 - 4, w, 66 - 4 + 1), line, 0);
     }
     let sel = SEL.get();
-    // the mod store: a row like an app's, its tile in the accent
-    if let Some((sr, sa)) = rs.iter().copied().find(|(_, a)| *a == Act::Store) {
-        let sr = RECT { top: sr.top + sc(4), bottom: sr.bottom - sc(4), ..sr };
-        crate::mac::wash(dc, sr, if hot(sa) { 0.08 } else { 0.0 }, sc(10));
-        let tile = RECT { left: sr.left + sc(10), top: (sr.top + sr.bottom) / 2 - sc(14), right: sr.left + sc(38), bottom: (sr.top + sr.bottom) / 2 + sc(14) };
-        fill(dc, tile, pal().accent, sc(14));
-        SelectObject(dc, f_glyph);
-        text(dc, "\u{E719}", tile, white, DT_CENTER);
-        SelectObject(dc, f_semi);
-        text(dc, tr!("topbar.mod_store"), RECT { left: sr.left + sc(50), top: sr.top, right: sr.right - sc(30), bottom: (sr.top + sr.bottom) / 2 + sc(1) }, pal().text, DT_LEFT);
-        SelectObject(dc, f_small);
-        text(dc, tr!("topbar.features_from_the_community"), RECT { left: sr.left + sc(50), top: (sr.top + sr.bottom) / 2 - sc(1), right: sr.right - sc(30), bottom: sr.bottom }, pal().dim, DT_LEFT);
-        SelectObject(dc, f_gs);
-        text(dc, "\u{E76C}", RECT { left: sr.right - sc(30), right: sr.right - sc(8), ..sr }, pal().dim, DT_CENTER);
-    }
     let f = filtered();
     SelectObject(dc, f_txt);
     if f.is_empty() {

@@ -25,28 +25,6 @@ pub(crate) fn tm_leftovers() -> bool {
         || start_lnk("Task manager").is_file()
 }
 
-/// Repairs the IFEO `Debugger` value only when missing/blank or pointing to a stale `rtaskmgr` path,
-/// leaving another Task Manager replacement (such as Process Explorer) untouched.
-pub(crate) fn should_repair_tm_debugger(current: Option<&str>, expected: &str) -> bool {
-    match current.map(str::trim).filter(|s| !s.is_empty()) {
-        None => true,
-        Some(cur) => cur.to_ascii_lowercase().contains("rtaskmgr-win32.exe") && !cur.eq_ignore_ascii_case(expected),
-    }
-}
-
-/// Re-applies the IFEO `Debugger` value when `rtaskmgr-win32.exe` is installed on disk and Windows/AV stripped it (#4474).
-pub(crate) fn repair_tm_debugger() {
-    let dst = tm_dir().join("rtaskmgr-win32.exe");
-    if !dst.is_file() {
-        return;
-    }
-    let expected = format!("\"{}\"", dst.display());
-    if should_repair_tm_debugger(reg_str(TM_KEY, "Debugger").as_deref(), &expected)
-        && let Err(e) = reg_add_str(TM_KEY, "Debugger", &expected) {
-            log(&format!("autoupdate: rtaskmgr IFEO repair: {e}"));
-        }
-}
-
 // Image File Execution Options "Debugger": Windows starts our exe instead of taskmgr.exe (the system file stays untouched, so this is fully reversible).
 pub(crate) fn tm_install() -> Result<(), String> {
     if let Some(old) = i18n::reg::get_text(TM_KEY, "Debugger").filter(|_| !tm_installed() && reg_str(TM_STATE, "Debugger").is_none()) {
@@ -110,18 +88,6 @@ fn quarantined() -> Vec<char> {
     ('A'..='Z').filter(|d| fs::metadata(tm_dir().join(format!("quarantine-{d}.tsv"))).is_ok_and(|m| m.len() > 0)).collect()
 }
 
-/// The cleaner promises that quarantined files go after 30 days, also when it is not opened again.
-/// Spawns once detached so a slow or busy drive never blocks the hourly update check.
-pub(crate) fn purge_old_quarantine() {
-    let exe = tm_dir().join("rs-du.exe");
-    if quarantined().is_empty() || !exe.is_file() {
-        return;
-    }
-    if let Err(e) = Command::new(&exe).arg("--purge-old").creation_flags(0x0800_0000).spawn() {
-        log(&format!("quarantine purge spawn: {e}"));
-    }
-}
-
 /// rs-du (disk cleaner) lives in the task manager folder and is shared by rtaskmgr-win32 and the topbar menu:
 /// it goes away only when the other plugin is gone too, and stays while files are in its quarantine: nothing else can bring
 /// them back or free their space.
@@ -147,18 +113,5 @@ pub(crate) fn cleaner_release(other_installed: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::should_repair_tm_debugger;
 
-    #[test]
-    fn repair_tm_debugger_only_restores_missing_or_stale_rtaskmgr() {
-        let expected = r#""C:\Program Files\rtaskmgr\rtaskmgr-win32.exe""#;
-        assert!(should_repair_tm_debugger(None, expected));
-        assert!(should_repair_tm_debugger(Some(""), expected));
-        assert!(should_repair_tm_debugger(Some("   "), expected));
-        assert!(should_repair_tm_debugger(Some(r"C:\Program Files\rtaskmgr\rtaskmgr-win32.exe"), expected));
-        assert!(!should_repair_tm_debugger(Some(expected), expected));
-        assert!(!should_repair_tm_debugger(Some(r#""c:\program files\rtaskmgr\rtaskmgr-win32.exe""#), expected));
-        assert!(!should_repair_tm_debugger(Some(r#""C:\Tools\procexp64.exe""#), expected));
-        assert!(!should_repair_tm_debugger(Some(r#""C:\Tools\rtaskmgr-wrapper.exe""#), expected));
-    }
 }

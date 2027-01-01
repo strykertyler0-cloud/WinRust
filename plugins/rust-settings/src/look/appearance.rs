@@ -23,6 +23,33 @@ pub(crate) fn appearance_rows() -> Vec<Row> {
     ]
 }
 
+/// The setting a row of `appearance_rows` changes; None for the title and the gallery.
+fn of(row: &Row) -> Option<Appearance> {
+    match row {
+        Row::Cycle(_, _, Op::Appearance(a)) | Row::Switch(_, _, Op::Appearance(a)) => Some(*a),
+        _ => None,
+    }
+}
+
+/// Leaves only the settings that do something in the style in use. `true` = rows were added or removed.
+pub(crate) fn sync_rows(rows: &mut Vec<Row>) -> bool {
+    fit(rows, st::style() == Style::Normal, atmos::current().is_some())
+}
+
+fn fit(rows: &mut Vec<Row>, normal: bool, preset: bool) -> bool {
+    let wanted = |a: Appearance| if a == Theme { normal } else { normal && preset };
+    let missing: Vec<Row> = appearance_rows().into_iter().filter(|r| of(r).is_some_and(|a| wanted(a) && !rows.iter().any(|r| of(r) == Some(a)))).collect();
+    let Some(gallery) = rows.iter().position(|r| matches!(r, Row::Cycle(_, _, Op::Gallery))) else { return false };
+    if missing.is_empty() && !rows.iter().any(|r| of(r).is_some_and(|a| !wanted(a))) { return false; }
+    // the theme stands above the gallery, the rest under its cards
+    let after = gallery + 1 + rows[gallery + 1..].iter().take_while(|r| matches!(r, Row::Styles(_))).count();
+    let (above, below): (Vec<Row>, Vec<Row>) = missing.into_iter().partition(|r| of(r) == Some(Theme));
+    rows.splice(after..after, below);
+    rows.splice(gallery..gallery, above);
+    rows.retain(|r| of(r).is_none_or(wanted));
+    true
+}
+
 fn original() -> &'static str {
     tr!("rust_settings.original")
 }
@@ -102,6 +129,21 @@ pub(super) fn colors_locked() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_settings_that_do_something_are_shown() {
+        let shown = |rows: &[Row]| rows.iter().filter_map(of).map(|a| a as u8).collect::<Vec<_>>();
+        let mut rows = appearance_rows();
+        rows.splice(3..3, [Row::Styles(0), Row::Styles(1)]);
+        assert!(fit(&mut rows, false, false));
+        assert!(shown(&rows).is_empty() && rows.len() == 4);
+        assert!(!fit(&mut rows, false, true)); // a preset only counts in the Normal style
+        assert!(fit(&mut rows, true, false));
+        assert_eq!(shown(&rows), [Theme as u8]);
+        assert!(fit(&mut rows, true, true) && !fit(&mut rows, true, true));
+        assert_eq!(shown(&rows), [Theme, Landscape, Transparency, Grain].map(|a| a as u8));
+        assert!(matches!(rows[2], Row::Cycle(_, _, Op::Gallery)) && matches!(rows[4], Row::Styles(1)));
+    }
 
     #[test]
     fn landscape_switch_only_changes_the_scenery() {

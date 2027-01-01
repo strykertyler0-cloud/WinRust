@@ -90,7 +90,6 @@ fn flip(o: Opt) {
         Opt::NoSearch => !crate::search_state().0,
         Opt::SearchPill => crate::search_state().1,
         Opt::NoTaskView => !crate::taskview_shown(),
-        Opt::NoStore => !crate::store_shown(),
         _ => crate::opt(o) != 0,
     };
     crate::set_opt(o, (!on) as u32);

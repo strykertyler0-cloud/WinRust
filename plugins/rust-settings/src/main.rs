@@ -41,26 +41,27 @@ mod find;
 mod frame;
 mod fx;
 mod glass;
+mod have;
 mod hotspot;
 mod menu;
-mod mini;
 mod net;
 mod netdata;
-mod overview;
+mod titlebar;
 mod power;
 mod power_cache;
 mod power_mode;
 mod sys;
 mod wall;
 mod wifi;
-mod whats_new;
 mod wu;
 mod labels;
 mod live;
 mod look;
 mod topbar_opts;
 mod startmenu_rows; // Start menu appearance switches on Personalization
+mod reopen;
 mod rows;
+mod searchbox;
 mod deskicon_rows; // desktop-icon switches on the Appearance page
 mod explorer_opts; // file-manager extension and deletion switches shared with rust-explorer
 mod security;
@@ -74,8 +75,12 @@ use labels::*;
 use rows::*;
 use draw::*;
 use input::*;
+use sidebar::{good, warn};
+use titlebar::{back_rect, can_go_back};
 use prompts::*;
 mod state;
+mod tree;
+mod tweaks; // mouse, keyboard, snapping and other switches of Windows itself
 mod types;
 mod wndproc;
 use state::*;
@@ -99,7 +104,7 @@ use windows_sys::Win32::{
 };
 
 
-/// The page index a CLI argument selects, or None for the overview (no arg, blank, or bare `ms-settings:` in any case).
+/// The page index a CLI argument selects, or None for Home (no arg, blank, or bare `ms-settings:` in any case).
 fn start_page(arg: Option<&str>) -> Option<usize> {
     let a = arg?.trim();
     (!a.is_empty() && !a.eq_ignore_ascii_case("ms-settings:")).then(|| page_for(a))
@@ -128,21 +133,6 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("--set-ip") {
         std::process::exit(net::ip::run_cli(&args[2..])); // elevated helper for adapter IPv4 writes
     }
-    if args.get(1).map(String::as_str) == Some("--restart-component") {
-        let target = args.get(2).map(String::as_str).unwrap_or("all");
-        if target != "all" && winrust_common::install::component_exe_paths(target).is_empty() {
-            std::process::exit(2);
-        }
-        let r = if target == "all" {
-            winrust_common::install::restart_all_stale_components(|_| false, |_| 0).map(|_| ())
-        } else {
-            winrust_common::install::restart_stale_component(target, |_| false, |_| 0)
-        };
-        std::process::exit(if r.is_ok() { 0 } else { 1 });
-    }
-    if args.get(1).map(String::as_str) == Some("--retry-plugin-refresh") {
-        std::process::exit(rows::run_retry_plugin_refresh_cli()); // elevated offline helper for legacy-safe retry
-    }
     if args.get(1).map(String::as_str) == Some("--fetch") {
         return winrust_common::terminal::fetch(); // the greeting of the WinRust profile of Windows Terminal
     }
@@ -159,11 +149,8 @@ fn main() {
     let app_query = start_app_query(start, args.get(2).map(String::as_str));
     let find_bt = start == Some(BT_PAGE) && args.get(2).is_some_and(|a| a == "--find");
     let class = wide("WinRustSettings");
-    let apply_ver = arg1.and_then(winrust_common::install::parse_apply_uri);
-    let dev_action = arg1.and_then(winrust_common::install::parse_dev_uri);
-    let mini_start = mini::load() && start.is_none() && apply_ver.is_none() && dev_action.is_none();
-    // Share one window per desktop. Update URIs must always run their own action.
-    let _home_instance = if apply_ver.is_none() && dev_action.is_none() {
+    // Share one window per desktop.
+    let _home_instance = {
         use std::os::windows::io::{FromRawHandle, OwnedHandle};
         let name = wide(&format!(r"Local\WinRust.Settings.Home.{}", unsafe { GetDesktopWindow() } as usize));
         unsafe {
@@ -171,11 +158,11 @@ fn main() {
             let starting = !h.is_null() && GetLastError() == ERROR_ALREADY_EXISTS;
             let guard = (!h.is_null()).then(|| OwnedHandle::from_raw_handle(h));
             let old = FindWindowW(class.as_ptr(), null());
-            if !old.is_null() && mini::reuse(old, start, app_query.as_deref(), find_bt) { return; }
+            if !old.is_null() && reopen::reuse(old, start, app_query.as_deref(), find_bt) { return; }
             if starting && old.is_null() { return; } // two quick clicks before the first window exists
             guard
         }
-    } else { None };
+    };
     audio::init();
     unsafe {
         let (mut token, mut input): (usize, windows_sys::Win32::Graphics::GdiPlus::GdiplusStartupInput) = (0, std::mem::zeroed());
@@ -183,23 +170,20 @@ fn main() {
         windows_sys::Win32::Graphics::GdiPlus::GdiplusStartup(&mut token, &input, null_mut()); // for the smooth rounded shapes
         let _ = winrust_common::dpi::per_monitor_aware_v2();
         let dpi = GetDpiForSystem() as i32;
-        // the overview takes some labels from Display and Sound; the other pages are read after the first paint
-        let (pg, lay) = (pages_for(|i| start.is_none() && i < 2), display::layout()); // read before the borrow: COM calls inside can run the window procedure
-        APP.with_borrow_mut(|a| (a.pages, a.page, a.dpi, a.layout) = (pg, start.unwrap_or(0), dpi, lay));
-        APP.with_borrow_mut(|a| a.home = start.is_none());
-        overview::read_display();
-        whats_new::load();
+        // the other pages are read after the first paint
+        let (pg, lay) = (pages_for(|_| false), display::layout()); // read before the borrow: COM calls inside can run the window procedure
+        APP.with_borrow_mut(|a| (a.pages, a.page, a.dpi, a.layout) = (pg, start.unwrap_or(HOME_PAGE), dpi, lay));
+        fill(start.unwrap_or(HOME_PAGE));
         refresh_fonts();
         let inst = GetModuleHandleW(null());
         let wc = WNDCLASSW { style: 0, lpfnWndProc: Some(proc), cbClsExtra: 0, cbWndExtra: 0, hInstance: inst, hIcon: LoadIconW(inst, 1 as _), hCursor: LoadCursorW(null_mut(), IDC_ARROW), hbrBackground: null_mut(), lpszMenuName: null(), lpszClassName: class.as_ptr() };
         RegisterClassW(&wc);
-        let p = winrust_common::place::centered(1010 * dpi / 96, 740 * dpi / 96);
+        let p = winrust_common::place::centered(1200 * dpi / 96, 800 * dpi / 96);
         let hwnd = CreateWindowExW(0, class.as_ptr(), wide(tr!("rust_settings.settings")).as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, null_mut(), null_mut(), inst, null());
         frame(hwnd);
         winrust_common::icons::apply(hwnd, 1);
         MAIN.store(hwnd as isize, std::sync::atomic::Ordering::Relaxed);
-        mini::register(hwnd);
-        // Restore the large window while hidden so Mini can expand to the remembered bounds.
+        reopen::register(hwnd);
         SetWindowPos(hwnd, null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
         // GetDpiForSystem reads the primary monitor: if the window opened on another monitor with its own scale, follow it at once
         let win_dpi = GetDpiForWindow(hwnd) as i32;
@@ -207,36 +191,29 @@ fn main() {
             APP.with_borrow_mut(|a| a.dpi = win_dpi);
             refresh_fonts();
             // The window was centered and sized for the primary monitor's scale: fit it to this monitor at its DPI
-            let q = winrust_common::place::centered(1010 * win_dpi / 96, 740 * win_dpi / 96);
+            let q = winrust_common::place::centered(1200 * win_dpi / 96, 800 * win_dpi / 96);
             SetWindowPos(hwnd, null_mut(), q.x, q.y, q.w, q.h, SWP_NOZORDER | SWP_NOACTIVATE);
         }
         let show = winrust_common::window_memory::restore(hwnd, "settings");
-        if mini_start { mini::startup(hwnd, show); } else { bright::refresh(ping); }
-        ShowWindow(hwnd, if mini::active() { SW_SHOW } else { show });
+        bright::refresh(ping);
+        ShowWindow(hwnd, show);
         wifi::watch(hwnd);
+        netdata::watch();
         UpdateWindow(hwnd);
         // Win+I is handled by the bar's keyboard hook, so showing alone may not grant focus (#3417).
         winrust_common::fg::force(hwnd);
-        if let Some(ver) = apply_ver
-            && winrust_common::install::filter_stable_release(
-                Some(ver.clone()), winrust_common::install::installed_version().as_deref(),
-                winrust_common::install::dev_wait_baseline().as_deref(), winrust_common::install::update_channel(),
-            ).is_some() {
-                run_winrust_apply(ver);
-            }
-        if !mini::active() { overview::refresh(); bt::refresh(ping); }
+        bt::refresh(ping);
         if let Some(page) = start {
             goto(hwnd, page); // reads the page fresh and starts what it needs (a Wi-Fi scan, the Bluetooth lists)
             if find_bt { find_bluetooth(); }
-            if dev_action.is_some() { rows::handle_dev_notice(); }
             if let Some(q) = app_query.as_deref() {
                 apply_app_query(hwnd, q);
             }
         }
-        if !mini::active() { SetTimer(hwnd, 2, 4000, None); SetTimer(hwnd, FILL_TIMER, 10, None); }
+        SetTimer(hwnd, 2, 4000, None);
+        SetTimer(hwnd, FILL_TIMER, 10, None);
         let mut m: MSG = std::mem::zeroed();
         while winrust_common::msg::next(&mut m) {
-            if mini::shortcut(hwnd,&m) { continue; }
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
@@ -296,18 +273,6 @@ mod tests {
     }
 
     #[test]
-    fn search_stays_in_the_title_area_at_different_scales() {
-        for dpi in [96, 120, 144, 192] {
-            for width in [680, 720, 940, 1600] {
-                let cw = width * dpi / 96;
-                let (r, e) = search_rect(cw, dpi);
-                assert!(r.left > col(cw, dpi).0 && r.right <= cw && r.bottom <= HEAD * dpi / 96);
-                assert!(r.left < e.left && e.left < e.right && e.right < r.right && r.top < e.top && e.bottom < r.bottom);
-            }
-        }
-    }
-
-    #[test]
     fn toggle_state_follows_value_and_default() {
         assert!(is_on(Some(0), 0, 1)); // dark theme: value 0 is "on"
         assert!(!is_on(Some(1), 0, 1));
@@ -319,23 +284,23 @@ mod tests {
     fn rows_are_hit_by_position() {
         let rows: Vec<Row> = (0..3).map(|_| Row::Info(String::new(), String::new())).collect();
         let p = |v: i32| v;
-        assert_eq!(row_at(&rows, 10, 76, 0, &p), None); // above the first row
-        assert_eq!(row_at(&rows, 76, 76, 0, &p), Some(0));
-        assert_eq!(row_at(&rows, 76 + 52 * 2 + 51, 76, 0, &p), Some(2));
-        assert_eq!(row_at(&rows, 76 + 52 * 3, 76, 0, &p), None); // below the last row
+        assert_eq!(crate::rows::layout::row_at(&rows, 10, 76, 0, &p), None); // above the first row
+        assert_eq!(crate::rows::layout::row_at(&rows, 76, 76, 0, &p), Some(0));
+        assert_eq!(crate::rows::layout::row_at(&rows, 76 + INFO_H * 2 + INFO_H - 1, 76, 0, &p), Some(2));
+        assert_eq!(crate::rows::layout::row_at(&rows, 76 + INFO_H * 3, 76, 0, &p), None); // below the last row
     }
 
     #[test]
     fn short_pages_do_not_scroll_and_long_ones_stop_at_the_end() {
         let rows = |n: usize| -> Vec<Row> { (0..n).map(|_| Row::Info(String::new(), String::new())).collect() };
         assert_eq!(max_scroll(&rows(3), 620), 0);
-        assert_eq!(max_scroll(&rows(20), 620), ROWS_TOP + ROW_H * 20 + 24 - 620);
+        assert_eq!(max_scroll(&rows(20), 620), ROWS_TOP + INFO_H * 20 + 24 - 620);
     }
 
     #[test]
     fn every_page_has_its_keys() {
-        assert_eq!(pages().len(), PAGE_KEYS.len());
-        assert_eq!(page_for("ms-settings:network-status"), 3);
+        assert_eq!(pages().len(), PAGES);
+        assert_eq!(page_for("ms-settings:network-status"), NETWORK_PAGE);
     }
 
     #[test]
@@ -364,24 +329,22 @@ mod tests {
         assert_eq!(os_name("Windows 10 Pro", 19045), "Windows 10 Pro");
         assert_eq!(gb(16 << 30), "16.0 GB");
         assert_eq!((page_for("ms-settings:about"), page_for("more"), page_for("ms-settings:display"), page_for("")), (ABOUT_PAGE, 0, 0, 0));
-        assert_eq!(page_for_with("ms-settings:taskbar", true), TOPBAR_PAGE);
-        assert_eq!(page_for_with("topbar", true), TOPBAR_PAGE);
-        assert_eq!(page_for_with("ms-settings:taskbar", false), 0);
-        assert_eq!(page_for_with("ms-settings:personalization-colors", true), PERSONAL_PAGE);
-        assert_eq!(page_for_with("ms-settings:personalization-background", true), WALL_PAGE);
-        assert_eq!(page_for("ms-settings:winrust"), WINRUST_UPDATE_PAGE);
-        assert_eq!(page_for("winrust-update://apply/v0.8.8"), WINRUST_UPDATE_PAGE);
-        assert_eq!(page_for("ms-settings:windowsupdate"), WU_PAGE);
+        assert_eq!(page_for_with("ms-settings:taskbar", |_| true), TOPBAR_PAGE);
+        assert_eq!(page_for_with("topbar", |_| true), TOPBAR_PAGE);
+        assert_eq!(page_for_with("ms-settings:taskbar", |i| i != TOPBAR_PAGE), PERSONAL_PAGE);
+        assert_eq!(page_for_with("ms-settings:personalization-colors", |_| true), COLORS_PAGE);
+        assert_eq!(page_for_with("ms-settings:personalization-background", |_| true), WALL_PAGE);
+        assert_eq!(page_for_with("ms-settings:windowsupdate", |_| true), WU_PAGE);
         assert_eq!(page_for("ms-settings:windowsdefender"), SECURITY_PAGE);
         assert_eq!(page_for("ms-settings:shortcuts"), SHORTCUTS_PAGE);
         assert_eq!(page_for("ms-settings:personalization-background"), WALL_PAGE);
-        assert_eq!(page_for("ms-settings:lockscreen"), WALL_PAGE);
-        assert_eq!(page_for("lockscreen"), WALL_PAGE);
+        assert_eq!(page_for("ms-settings:lockscreen"), LOCK_PAGE);
+        assert_eq!(page_for("lockscreen"), LOCK_PAGE);
         assert_eq!(page_for("wallpaper"), WALL_PAGE);
         assert_eq!(page_for("ms-settings:defaultapps"), DEFAULT_APPS_PAGE);
-        assert_eq!((page_for("ms-settings:sound"), page_for("ms-settings:personalization-colors")), (1, 8));
-        assert_eq!((page_for("bluetooth"), page_for("apps"), page_for("update"), page_for("network")), (BT_PAGE, APPS_PAGE, WU_PAGE, NET_PAGE));
-        assert_eq!((page_for("ms-settings:powersleep"), page_for("ms-settings:storagesense")), (2, 2));
+        assert_eq!((page_for("ms-settings:sound"), page_for("ms-settings:personalization-colors")), (1, COLORS_PAGE));
+        assert_eq!((page_for_with("bluetooth", |_| true), page_for("apps"), page_for_with("update", |_| true), page_for("network")), (BT_PAGE, APPS_PAGE, WU_PAGE, NETWORK_PAGE));
+        assert_eq!((page_for("ms-settings:powersleep"), page_for("ms-settings:storagesense")), (2, STORAGE_PAGE));
         assert_eq!((start_page(None), start_page(Some("")), start_page(Some("  ")), start_page(Some("ms-settings:")), start_page(Some(" MS-Settings: "))), (None, None, None, None, None));
         assert_eq!((start_page(Some("ms-settings:display")), start_page(Some("sound"))), (Some(0), Some(1)));
     }

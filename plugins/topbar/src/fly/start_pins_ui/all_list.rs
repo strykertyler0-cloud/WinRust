@@ -5,7 +5,7 @@ use super::*;
 use super::layout::recent_horizontal;
 
 /// Logical Start menu icon sizes, decoupled from the taskbar's `icon_px()`.
-pub(in crate::fly) const START_PIN_ICON_PX: i32 = 32;
+pub(in crate::fly) const START_PIN_ICON_PX: i32 = 36;
 pub(in crate::fly) const START_RECENT_ICON_PX: i32 = 28;
 pub(in crate::fly) const START_LIST_ICON_PX: i32 = 24;
 
@@ -59,8 +59,8 @@ pub(super) fn all_list_cols(w: i32) -> usize {
 
 /// Horizontal logical bounds `(left, right)` for column `col` of `cols` in All-apps list mode.
 pub(super) fn all_list_column_bounds(w: i32, col: usize, cols: usize, indent: i32) -> (i32, i32) {
-    let left_edge = 12 + indent;
-    let right_edge = (w - 12).max(left_edge + 1);
+    let left_edge = MARGIN + indent;
+    let right_edge = (w - MARGIN).max(left_edge + 1);
     if cols <= 1 {
         return (left_edge, right_edge);
     }
@@ -267,16 +267,16 @@ mod tests {
     #[test]
     fn start_icon_sizes_are_decoupled_from_taskbar_and_scale_with_dpi() {
         let s100 = start_icon_sizes_at(1.0);
-        assert_eq!(s100, StartIconSizes { pin: 32, recent: 28, list: 24 });
+        assert_eq!(s100, StartIconSizes { pin: 36, recent: 28, list: 24 });
 
         let s125 = start_icon_sizes_at(1.25);
-        assert_eq!(s125, StartIconSizes { pin: 40, recent: 35, list: 30 });
+        assert_eq!(s125, StartIconSizes { pin: 45, recent: 35, list: 30 });
 
         let s150 = start_icon_sizes_at(1.5);
-        assert_eq!(s150, StartIconSizes { pin: 48, recent: 42, list: 36 });
+        assert_eq!(s150, StartIconSizes { pin: 54, recent: 42, list: 36 });
 
         // Compact taskbar settings (bar_size=3 very small, icon_size=60) produce 16 px on the taskbar,
-        // while Start menu icons remain full 32 / 28 / 24 logical px.
+        // while Start menu icons remain full 36 / 28 / 24 logical px.
         assert_eq!(crate::app_icon::logical(3, 60, 0), 16);
         assert!(s100.pin > crate::app_icon::logical(3, 60, 0));
         assert!(s100.recent > crate::app_icon::logical(3, 60, 0));
@@ -326,13 +326,13 @@ mod tests {
             .collect();
         assert_eq!(headers.iter().map(|h| h.0).collect::<Vec<_>>(), vec!["A", "B", "C"]);
 
-        // Bucket A (3 items -> 2 rows): 0..24 header, 24..64 row 0 (2 cols), 64..104 row 1 (1 col)
-        // Bucket B (1 item -> 1 row): 104..128 header, 128..168 row 0 (1 col)
-        // Bucket C (4 items -> 2 rows): 168..192 header, 192..232 row 0 (2 cols), 232..272 row 1 (2 cols)
-        assert_eq!(headers[0], ("A", 0, 24));
-        assert_eq!(headers[1], ("B", 104, 128));
-        assert_eq!(headers[2], ("C", 168, 192));
-        assert_eq!(end_y, 272);
+        // Bucket A (3 items -> 2 rows): 0..32 header, 32..72 row 0 (2 cols), 72..112 row 1 (1 col)
+        // Bucket B (1 item -> 1 row): 112..144 header, 144..184 row 0 (1 col)
+        // Bucket C (4 items -> 2 rows): 184..216 header, 216..256 row 0 (2 cols), 256..296 row 1 (2 cols)
+        assert_eq!(headers[0], ("A", 0, 32));
+        assert_eq!(headers[1], ("B", 112, 144));
+        assert_eq!(headers[2], ("C", 184, 216));
+        assert_eq!(end_y, 296);
 
         let rows: Vec<(usize, i32, i32, i32, i32)> = nodes
             .iter()
@@ -346,9 +346,9 @@ mod tests {
             .collect();
         assert_eq!(rows.len(), 8);
 
-        // Every rect fits within [12, 548] and no two rects overlap.
+        // Every rect fits within the margins and no two rects overlap.
         for &(idx, l, t, r, b) in &rows {
-            assert!(l >= 12 && r <= 548 && l < r && t < b, "row {idx} out of bounds: ({l},{t},{r},{b})");
+            assert!(l >= MARGIN && r <= 560 - MARGIN && l < r && t < b, "row {idx} out of bounds: ({l},{t},{r},{b})");
         }
         for i in 0..rows.len() {
             for j in (i + 1)..rows.len() {
@@ -412,9 +412,9 @@ mod tests {
         let vp_h = 140;
         let sy_bot = scroll_target_for_sel(&nodes, 0, 7, 0, vp_h, content_h);
         assert_eq!(sy_bot, content_h - vp_h);
-        // Moving up to Box (top=128, header B top=104) while sy_bot=132 pulls header B into view at 104.
+        // Moving up to Box (top=144, header B top=112) while sy_bot=156 pulls header B into view at 112.
         let sy_b = scroll_target_for_sel(&nodes, 0, 3, sy_bot, vp_h, content_h);
-        assert_eq!(sy_b, 104);
+        assert_eq!(sy_b, 112);
         assert_eq!(scroll_target_for_sel(&nodes, 0, 0, sy_b, vp_h, content_h), 0);
     }
 
@@ -438,11 +438,11 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(rows[0].1, 12); // Git at col 0
-        assert_eq!(rows[1].1, 24); // Git Bash indented on next row
+        assert_eq!(rows[0].1, MARGIN); // Git at col 0
+        assert_eq!(rows[1].1, MARGIN + 12); // Git Bash indented on next row
         assert_eq!(rows[1].2, rows[0].2 + LIST_H);
         assert_eq!(rows[2].2, rows[1].2); // Git CMD beside Git Bash
-        assert_eq!(rows[3].1, 12); // Google Chrome back at unindented col 0
+        assert_eq!(rows[3].1, MARGIN); // Google Chrome back at unindented col 0
         assert_eq!(rows[3].2, rows[1].2 + LIST_H);
     }
 

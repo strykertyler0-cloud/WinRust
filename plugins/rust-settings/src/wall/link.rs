@@ -11,7 +11,7 @@ const SITES: [(&str, &str, &str); 2] = [("Unsplash", "unsplash.com", "https://un
 const PAGE_BYTES: usize = 512 << 10;
 
 pub(crate) fn rows() -> Vec<Row> {
-    let mut rows = vec![Row::Cycle(tr!("rust_settings.picture_from_a_copied_link").into(), link_text, Op::WallpaperLink)];
+    let mut rows = vec![Row::Hint(Box::new(Row::Cycle(tr!("rust_settings.picture_from_a_copied_link").into(), link_text, Op::WallpaperLink)), tr!("rust_settings.copy_a_picture_s_address_first").into())];
     rows.extend(SITES.map(|(name, host, url)| Row::Item(trf!("rust_settings.wallpapers_on", name), host.into(), Cmd::WallpaperSite(url))));
     rows
 }
@@ -50,7 +50,7 @@ fn link_text() -> String {
     if BUSY.load(SeqCst) {
         tr!("rust_settings.downloading").into()
     } else {
-        tr!("rust_settings.copy_a_picture_s_address_first").into()
+        tr!("rust_settings.verb_use").into()
     }
 }
 

@@ -72,7 +72,6 @@ fn install_preview(args: Result<preview::PreviewArgs<'_>, preview::PreviewError>
 //   plugin-launcher uninstall <plugin>
 //   plugin-launcher rollback --yes [--settings]   (--settings: the settings of the user go too)
 //   plugin-launcher try [minutes]           (the bar for a while from a temporary folder, then everything as it was)
-//   plugin-launcher autoupdate               (what the WinRust-update task runs as SYSTEM: src/update)
 // Exit code 0 = done, 1 = failed, 2 = bad arguments or --yes missing. Run it from an elevated terminal: the manifest
 // demands admin, and from a normal one Windows opens a separate elevated console whose output is lost.
 
@@ -229,59 +228,6 @@ pub(crate) fn cli(args: &[String]) -> i32 {
                 None => uninstall_plugin(i),
             },
         },
-        ["autoupdate"] => autoupdate(None),
-        ["autoupdate", "apply"] => autoupdate_apply(),
-        ["autoupdate", "approved", ver] => autoupdate(Some(ver)),
-        ["autoupdate", "restart", "all"] => updater_ui::restart_all_stale().map(|n| format!("restarted {n}")),
-        ["autoupdate", "restart", id] => updater_ui::restart_component(id).map(|()| format!("restarted {id}")),
-        ["autoupdate", "watch"] => autoupdate_watch(),
-        ["autoupdate", "notify", "on"] => set_notify_only(true),
-        ["autoupdate", "notify", "off"] => set_notify_only(false),
-        ["autoupdate", "channel", "stable"] => set_channel(i18n::install::UpdateChannel::Stable),
-        ["autoupdate", "channel", "dev"] => set_channel(i18n::install::UpdateChannel::Developer),
-        ["autoupdate", "channel", "wait-stable", ver] => wait_for_next_stable(ver),
-        ["autoupdate", "return-stable", ver] => return_to_stable(ver),
-        words @ ["autoupdate", "dev-auto" | "dev-notify" | "dev-check" | "dev-apply" | "dev-install-unsigned", ..] => update::dev_cli(words),
-        #[cfg(debug_assertions)]
-        ["--debug-check"] => {
-            let online = internet_online();
-            let ver = tracked_version();
-            let comps: Vec<&str> = i18n::install::installed_components().into_iter().map(|(id, _)| id).collect();
-            let busy = i18n::install::is_fullscreen_or_busy();
-            let res = if online { probe_latest() } else { Ok(None) };
-            say(&format!("online={online} metered={} fullscreen_busy={busy} installed={ver} components={comps:?} probe={res:?}", metered()));
-            Ok(String::new())
-        }
-        #[cfg(debug_assertions)]
-        ["--debug-notify"] => {
-            let shown = notify_ui::show("v0.8.8", false);
-            say(&format!("debug-notify: shown={shown} (false means suppressed due to fullscreen/busy mode)"));
-            Ok(String::new())
-        }
-        #[cfg(debug_assertions)]
-        ["--debug-notify", ver] => {
-            let shown = notify_ui::show(ver, false);
-            say(&format!("debug-notify: ver={ver} shown={shown}"));
-            Ok(String::new())
-        }
-        // Settings > About > Check for updates: the answer in a box, the caller has no console
-        ["autoupdate", "now"] => {
-            let r = manual_check(|new| {
-                let old = current();
-                let prompt = trf!("installer.install_winrust_over_this_replaces_local", new = new, old = old);
-                unsafe { MessageBoxW(std::ptr::null_mut(), wide(&prompt).as_ptr(), wide("WinRust").as_ptr(), MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) == IDYES }
-            });
-            let text = match &r {
-                Ok(m) if m.is_empty() => tr!("installer.up_to_date").to_string(),
-                Ok(m) | Err(m) => m.clone(),
-            };
-            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-            let icon = if r.is_ok() { MB_ICONINFORMATION } else { MB_ICONWARNING };
-            unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("WinRust").as_ptr(), icon) };
-            r
-        }
-        ["autoupdate", "on"] => set_autoupdate(true),
-        ["autoupdate", "off"] => set_autoupdate(false),
         ["try", rest @ ..] if rest.len() <= 1 => match minutes(rest.first().copied()) {
             Some(m) => trial(m),
             None => return { say(usage); 2 },

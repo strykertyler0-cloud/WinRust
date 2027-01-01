@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering::SeqCst;
 
 // ---------- Sub-page rows ----------
 
-pub(crate) fn on_label(x: bool) -> String {
+pub(super) fn on_label(x: bool) -> String {
     if x {
         tr!("rust_settings.on")
     } else {
@@ -19,7 +19,18 @@ pub(crate) fn on_label(x: bool) -> String {
     }.into()
 }
 
+/// The rows of the view on screen, without links to the Windows Security app when it is gone or switched off.
 pub(crate) fn rows() -> Vec<Row> {
+    if is_home() { return super::views::home_rows(); }
+    let mut rows = view_rows();
+    if !crate::have::have().security_center {
+        rows.retain(|r| !matches!(r, Row::Item(_, _, Cmd::DefenderUri(_))));
+        drop_empty_sections(&mut rows);
+    }
+    rows
+}
+
+fn view_rows() -> Vec<Row> {
     let def_opt = def_snapshot();
     if def_opt.is_none() {
         read_defender();
@@ -99,7 +110,6 @@ pub(crate) fn rows() -> Vec<Row> {
         }
         SecView::Firewall => vec![
             Row::Header(tr!("rust_settings.network_profiles").into()),
-            Row::Info(tr!("rust_settings.status_3").into(), health(1)),
             Row::Switch(tr!("rust_settings.domain_network").into(), fw_domain, Op::FwDomain),
             Row::Switch(tr!("rust_settings.private_network").into(), fw_private, Op::FwPrivate),
             Row::Switch(tr!("rust_settings.public_network").into(), fw_public, Op::FwPublic),

@@ -56,7 +56,6 @@
 - [Star History](#star-history)
 - [Contributors](#contributors)
 - [For developers](#for-developers)
-- [WinRust Store](#winrust-store)
 - [License](#license)
 
 </details>
@@ -106,11 +105,7 @@ Windows Search is optional: on a stripped Windows (for example a debloated LTSC 
 
 If UAC asks for **another administrator's** password, the per-user settings (startup entries, scheduled tasks, PowerShell profile, search permissions) still go to the user who is signed in, not to the administrator you typed. If the installer cannot tell who that is, it stops before changing anything.
 
-**Automatic updates:** after the first install, a `WinRust-update` scheduled task (runs as SYSTEM, no UAC prompt) checks the latest release at boot and hourly when online (and triggers `rs-du`’s 30-day quarantine purge in the background). It downloads the new `WinRust.exe` (and any program a release ships on its own), checks each file against a manifest signed with the project's key (a tampered or unsigned release is refused); the new `WinRust.exe` then replaces the installed programs that differ from the ones it carries. Only files that are already installed are replaced. A running program switches to the new version the next time it starts (sign-in or reboot). On a metered connection (a phone's hotspot, for example) it asks before it downloads a release. Log: `%ProgramData%\plugin-launcher\install.log` (`autoupdate:` lines). To turn it off, disable the `WinRust-update` task in Task Scheduler; **Remove WinRust** deletes it.
-
-**Latest merged builds:** every push to `main` uploads **`WinRust`** (x64) and **`WinRust-arm64`** artifacts under **Actions → `build`** if you want fixes before the next release. You can also turn on **Receive developer builds** (off by default) in **WinRust Settings → WinRust Updates** or **WinRust Updater**. Checks are anonymous. With Developer auto-update enabled and Notify only off, WinRust installs verified, signed builds automatically. Unsigned Actions downloads use Git Credential Manager without elevation and require confirmation for each install. You can restore Stable or wait for its next release.
-
-**Manual update:** download the new `WinRust.exe` from the releases page, run it as administrator and press **Update…** on the first page (shown when at least one installed component differs from the installer): components that differ are ticked, untick what should stay as it is and press **Update**. Your settings and the saved original Windows values stay.
+**Updating:** nothing updates by itself and nothing is downloaded. Build or copy a newer `WinRust.exe`, run it as administrator and press **Update…** on the first page (shown when at least one installed component differs from the installer): components that differ are ticked, untick what should stay as it is and press **Update**. Your settings and the saved original Windows values stay.
 
 The installer is in English. Its corner holds a language drop-down — English, Русский, 日本語, Português (Brasil), 简体中文, Čeština, Español, Deutsch, Français, Türkçe, 繁體中文（台灣）, 한국어, Українська, العربية, Polski (a text without a translation shows in English); the same list sits behind the gear on the bar (**Bar settings → Language**), and rust-settings has it on its Personalization page (**Interface language**). The choice is stored in `%ProgramData%\WinRust\lang.txt` (`en`, `ru`, `ja`, `pt`, `zh`, `cs`, `es`, `de`, `fr`, `tr`, `zh-TW`, `ko`, `uk`, `ar`, `pl`); every running WinRust program switches within a second, no restart needed (a window that builds some texts when it opens, such as menus or column headers, shows those in the new language the next time it opens).
 
@@ -126,7 +121,6 @@ Some antivirus programs (Kaspersky, ESET, a few engines on VirusTotal) flag `Win
 
 To check what you downloaded:
 
-- `Get-FileHash WinRust.exe` must match the hash in the same release's `manifest.txt` (signed with the project's key, the auto-updater checks the same file);
 - all the source is in this repository, and CI builds and tests every push.
 
 If the installer says a file was removed, your antivirus took it: restore it from quarantine, and please report it to the vendor as a false positive (most have a web form for that).
@@ -136,7 +130,7 @@ If the installer says a file was removed, your antivirus took it: restore it fro
 - **Remove WinRust** on the installer's first page undoes everything: Windows Search, the taskbar, Explorer and the services come back.
 - Without the installer (for example, antivirus deleted it): **Settings → Apps → Installed apps → WinRust → Uninstall** does the same as Remove WinRust.
 - One plugin at a time: `plugin-launcher uninstall <plugin>` (see [Command line](#command-line)).
-- When everything is removed, caches and logs go too, and WinRust asks whether to delete your settings (`--settings` on the command line). Mods, unsaved Notepad text and registry backups always stay.
+- When everything is removed, caches and logs go too, and WinRust asks whether to delete your settings (`--settings` on the command line). Unsaved Notepad text and registry backups always stay.
 - **If the screen is left without a taskbar or desktop:** press Ctrl+Alt+Del → Task Manager → Run new task → `explorer.exe`, then run the installer and press Remove WinRust.
 
 On uninstall, `rust-explorer` restores the service startup values and the svchost grouping threshold saved before installation. Services whose startup settings were changed also return to the running or stopped state recorded before the change. Older installs can only restore the values they saved.
@@ -147,7 +141,7 @@ On uninstall, `rust-explorer` restores the service startup values and the svchos
 <summary><b>rust-search</b> · File search over all NTFS drives, Alt+Space</summary>
 <br>
 
-With topbar, Win+R opens its Run mode: history, folder completion (Tab), Ctrl+Shift+Enter runs as administrator. Win+S opens the search; Win+Q closes the active window (configurable). Instant rows above the files: a calculator (`2+2*2`, Enter copies), Windows tools and settings by name, `kill <name>` ends a program, the commands of your mods. The **mod store** is pinned at the top of Start (or type `mods`): community mods in the WinRust mod language (hotkeys, search commands, timers, reactions to windows / battery / clipboard, widgets on the bar, text expansions; sandboxed, with permissions shown before installing), marked **✓ Checked by a moderator** when reviewed and signed ([make your own](mods/README.md)). To keep folders out of the results, list them in `%APPDATA%\WinRust\search-exclude.txt`, one per line: `D:\Builds` (that folder and everything in it), `W:` (the whole drive) or `node_modules` (files or folders with that name anywhere); the next search uses the file. To stop indexing a drive, disable its `rs-search-<letter>` task in Task Scheduler (admin): reinstalling and updating keep it disabled. Search inside files with `text:phrase *.rs C:\folder` (extensions and folder are optional; default: your user profile): reads plain text, PDF and Office documents, recently changed files first. There is no background indexing: the first search reads the files and can take minutes (antivirus scans each one as it is opened), later ones take seconds. What it learned is kept in `%LOCALAPPDATA%\rs-search\content.bin` (a few hundred MB for hundreds of thousands of files).
+With topbar, Win+R opens its Run mode: history, folder completion (Tab), Ctrl+Shift+Enter runs as administrator. Win+S opens the search; Win+Q closes the active window (configurable). Instant rows above the files: a calculator (`2+2*2`, Enter copies), Windows tools and settings by name and `kill <name>` ends a program. To keep folders out of the results, list them in `%APPDATA%\WinRust\search-exclude.txt`, one per line: `D:\Builds` (that folder and everything in it), `W:` (the whole drive) or `node_modules` (files or folders with that name anywhere); the next search uses the file. To stop indexing a drive, disable its `rs-search-<letter>` task in Task Scheduler (admin): reinstalling and updating keep it disabled. Search inside files with `text:phrase *.rs C:\folder` (extensions and folder are optional; default: your user profile): reads plain text, PDF and Office documents, recently changed files first. There is no background indexing: the first search reads the files and can take minutes (antivirus scans each one as it is opened), later ones take seconds. What it learned is kept in `%LOCALAPPDATA%\rs-search\content.bin` (a few hundred MB for hundreds of thousands of files).
 
 **What it changes in Windows:** Disables the Windows Search service, blocks SearchHost.exe, hides the taskbar search box
 
@@ -157,7 +151,7 @@ With topbar, Win+R opens its Run mode: history, folder completion (Tab), Ctrl+Sh
 <summary><b>rtaskmgr-win32</b> · Task Manager (Ctrl+Shift+Esc opens it)</summary>
 <br>
 
-**What it changes in Windows:** `taskmgr.exe` is redirected to it (the system file is untouched). Also installs the **rs-du** disk cleaner (its 30-day quarantine is purged in the background by the hourly update task, and `--restore` / `--purge` without a drive letter cover every drive). Settings also lets you turn off the confirmation before ending multiple processes or a process tree. The **Speed** page has opt-in, reversible switches: Game / Work profiles (stop background services, close launchers or sync apps, start them again; while Game is on, background programs that keep a CPU core busy get efficiency mode), clear the memory standby cache (now, or automatically while topbar runs), keep minimized programs quiet (efficiency mode and lower memory priority while topbar runs, full speed once a window is restored), block the Windows Start menu, widgets and Phone Link processes, one weekly `winget upgrade` instead of third-party updaters, Defender exclusions for build caches and game libraries, faster NTFS (no last-access times, no 8.3 names), an ad-blocking hosts file, less background work (Store apps kept out of the background, no peer-to-peer update sharing, no startup delay, Defender's scheduled scans at low priority), and turning off virtualization-based security / memory integrity (faster games, weaker kernel protection; asks first). **Startup** also lists logon/boot tasks and third-party auto-start services, with how much each slowed the last boots (Windows' own boot log). **What's slow** shows driver time (DPC/interrupts), hung windows, slow disk and boot times. Uninstall turns all of it back
+**What it changes in Windows:** `taskmgr.exe` is redirected to it (the system file is untouched). Also installs the **rs-du** disk cleaner (its 30-day quarantine is purged in the background, and `--restore` / `--purge` without a drive letter cover every drive). Settings also lets you turn off the confirmation before ending multiple processes or a process tree. The **Speed** page has opt-in, reversible switches: Game / Work profiles (stop background services, close launchers or sync apps, start them again; while Game is on, background programs that keep a CPU core busy get efficiency mode), clear the memory standby cache (now, or automatically while topbar runs), keep minimized programs quiet (efficiency mode and lower memory priority while topbar runs, full speed once a window is restored), block the Windows Start menu, widgets and Phone Link processes, one weekly `winget upgrade` instead of third-party updaters, Defender exclusions for build caches and game libraries, faster NTFS (no last-access times, no 8.3 names), an ad-blocking hosts file, less background work (Store apps kept out of the background, no peer-to-peer update sharing, no startup delay, Defender's scheduled scans at low priority), and turning off virtualization-based security / memory integrity (faster games, weaker kernel protection; asks first). **Startup** also lists logon/boot tasks and third-party auto-start services, with how much each slowed the last boots (Windows' own boot log). **What's slow** shows driver time (DPC/interrupts), hung windows, slow disk and boot times. Uninstall turns all of it back
 
 </details>
 
@@ -165,9 +159,9 @@ With topbar, Win+R opens its Run mode: history, folder completion (Tab), Ctrl+Sh
 <summary><b>topbar</b> · A Windows 11-style bar: windows, clock, volume, menus</summary>
 <br>
 
-Pop-up notifications without Explorer; Search, Task View and the gear can be hidden; a wide search field, text size and a touch keyboard button. New options: the app row centered; each bar showing only its monitor's windows; previews on click for several windows; PrtSc capturing a region; no Alt+Tab hover or store banner. A click on a notification shows its full text, and the network list has a VPN button. Since v0.8.7: snap preview while dragging, Win+arrows without Explorer, virtual desktops from the Task View button, apps' jump lists, files dropped on an app's button open in it, VPN tile and volume mixer in quick settings, a calendar under the island's date, a question before lock, sleep or shut down, optional Recycle Bin button and GPU widget, tray icon size and icon spacing. Win+Shift+S opens a toolbar: take an area, a window or the full screen, as a screenshot or a video; Win+Shift+R starts and ends a recording (MP4 with the computer's sound and, if you turn it on, the microphone, in `Videos\Screen Recordings`).
+Pop-up notifications without Explorer; Search, Task View and the gear can be hidden; a wide search field, text size and a touch keyboard button. New options: the app row centered; each bar showing only its monitor's windows; previews on click for several windows; PrtSc capturing a region; no Alt+Tab hover. A click on a notification shows its full text, and the network list has a VPN button. Since v0.8.7: snap preview while dragging, Win+arrows without Explorer, virtual desktops from the Task View button, apps' jump lists, files dropped on an app's button open in it, VPN tile and volume mixer in quick settings, a calendar under the island's date, a question before lock, sleep or shut down, optional Recycle Bin button and GPU widget, tray icon size and icon spacing. Win+Shift+S opens a toolbar: take an area, a window or the full screen, as a screenshot or a video; Win+Shift+R starts and ends a recording (MP4 with the computer's sound and, if you turn it on, the microphone, in `Videos\Screen Recordings`).
 
-**What it changes in Windows:** Hides the stock taskbar. Also installs **reshell** (hotkeys: Win+Ctrl+1/2/3 and Win+\` switch desktops (Win+1..9,0 / Win+Shift+1..9,0 open the bar's app buttons), Win+D shows the desktop, Win+I opens Settings, Win+E the file manager; brings the taskbar back if the bar dies), **rs-du**, and a block in your PowerShell profile (`zoxide`, `grep`=rg, `ll`=eza, `cat`=bat; does nothing if they are missing). When **rust-settings** is installed too, **Bar settings** opens the **Topbar** page inside WinRust Settings (8-card layout, live previews, native Bar menu editor, and clock/sound-icon visibility toggles). Without **rust-settings**, the gear (or **Bar settings** in the bar's right-click menu) opens the standalone settings window with sections on the left: Theme and colors (the style, any colour of the bar and the WinRust windows, the bar's opacity), Saved looks (save your own looks and switch between them), Position and size (bottom / top / left / right edge, auto-hide, bar, icon and text size), Buttons on the bar (centered or at the left end like Windows 10, Start in the far left corner, which buttons show), Windows and notifications (snapping, tiling, a bar on every monitor, Alt+Tab), Language and Reset; changes apply at once, the keyboard works too (arrows, Enter, Tab, Esc). App buttons are reordered by dragging. Also: Start groups apps by their Start menu folder (pinned apps stay on top, the rest stay listed); with the wide search field on, you type right in it and the results open over it; built-in CPU and memory widgets; each extra monitor's bar can show its own tray icons; a middle click while dragging a window sends it to the next monitor. Also installs [View Bar Spotify](plugins/view-bar-spotify/README.md), a now-playing widget on the bar (`viewbar` opens it, `viewbar off` closes it).
+**What it changes in Windows:** Hides the stock taskbar. Also installs **reshell** (hotkeys: Win+Ctrl+1/2/3 and Win+\` switch desktops (Win+1..9,0 / Win+Shift+1..9,0 open the bar's app buttons), Win+D shows the desktop, Win+I opens Settings, Win+E the file manager; brings the taskbar back if the bar dies), **rs-du**, and a block in your PowerShell profile (`zoxide`, `grep`=rg, `ll`=eza, `cat`=bat; does nothing if they are missing). When **rust-settings** is installed too, **Bar settings** opens the **Topbar** page inside WinRust Settings (8-card layout, live previews, native Bar menu editor, and clock/sound-icon visibility toggles). Without **rust-settings**, the gear (or **Bar settings** in the bar's right-click menu) opens the standalone settings window with sections on the left: Theme and colors (the style, any colour of the bar and the WinRust windows, the bar's opacity), Saved looks (save your own looks and switch between them), Position and size (bottom / top / left / right edge, auto-hide, bar, icon and text size), Buttons on the bar (centered or at the left end like Windows 10, Start in the far left corner, which buttons show), Windows and notifications (snapping, tiling, a bar on every monitor, Alt+Tab), Language and Reset; changes apply at once, the keyboard works too (arrows, Enter, Tab, Esc). App buttons are reordered by dragging. Also: Start groups apps by their Start menu folder (pinned apps stay on top, the rest stay listed); with the wide search field on, you type right in it and the results open over it; built-in CPU and memory widgets; each extra monitor's bar can show its own tray icons; a middle click while dragging a window sends it to the next monitor.
 
 </details>
 
@@ -407,7 +401,6 @@ flowchart LR
     search["rust-search"]
     launcher["rs-launcher"]
     oxid["oxid-settings"]
-    spotify["view-bar-spotify"]
   end
 
   subgraph tools["Apps and tools"]
@@ -434,7 +427,6 @@ flowchart LR
   topbar --> reshell
   topbar --> rsdu
   topbar --> oxid
-  topbar --> spotify
   explorer --> rsshell
   search --> launcher
   taskmgr --> rsdu
@@ -455,7 +447,7 @@ plugins/        sources of every plugin, each its own crate
 ReShell/        reshell (desktop hotkeys, topbar safety net), ships with topbar
 payload.txt     the exes embedded into the installer, and where the build puts them
 payload/        those exes once built (not in git)
-scripts/        build, update, release
+scripts/        build, release
 ```
 Everything is one cargo workspace (one `Cargo.lock`, every exe in `target\release`). `plugins/rust-search` builds separately because it needs `panic = "unwind"` (see `Cargo.toml`).
 
@@ -492,7 +484,6 @@ plugin-launcher update <plugin>|all        (reinstall from payload\ in a cargo t
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes [--settings] (remove everything)
 plugin-launcher try [minutes]            (the bar for 15 min from a temporary folder, then everything as it was)
-plugin-launcher autoupdate               (one update check now: what the WinRust-update task runs)
 ```
 
 Before installing, run `plugin-launcher install rust-explorer topbar --dry-run --json`. It prints one JSON object to stdout with a `components` array. Each entry has a one-based `order`, a `name` and a `warning`. For example, `topbar` is listed before `rust-explorer` even if you name it second. This is the order in which `install` considers the selected components. An actual install skips components that are already installed. The preview leaves settings and files alone, including the installer language. Use both flags without `--yes` or `--lang`.
@@ -512,10 +503,6 @@ It keeps the WinRust taskbar and tools while Windows owns desktop icons and menu
 2. A line in `payload.txt`.
 3. `src/install/<name>.rs` with an install/uninstall pair (and a `mod` line in `src/install/mod.rs`). Save the original values before changing anything, so uninstall can put them back.
 4. An entry in `PLUGINS` (`src/main.rs`). The window, its height and the command line pick it up on their own.
-
-## WinRust Store
-
-WinRust keeps no project data: each project ships its own `winrust.toml`, media and downloads, and WinRust keeps only an index of approved projects and file hashes. Approvals are pinned to a commit plus a SHA-256 hash (including images). Install happens per user, never as admin. See `docs/store.md` for the full spec and `docs/examples/winrust.toml` for a sample manifest.
 
 ## License
 

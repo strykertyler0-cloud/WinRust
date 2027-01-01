@@ -9,14 +9,13 @@ pub(super) unsafe fn paint_bar(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) {
         let rd = |v: i32| if t.square { 0 } else { p(v) };
         let body = a.fonts[0];
         let (r, e) = bar(cw, ch, a.dpi);
-        let rad = rd(14) * 2;
+        let rad = rd(8) * 2;
         if a.pending > 0 {
             shape(mem, r, winrust_common::style::pal().accent, rad);
             let msg = trf!("rust_settings.keep_this_mode_enter_keeps_it_esc_or_s_g", a.pending);
             text(mem, body, &msg, RECT { left: r.left + p(18), right: r.right - p(18), ..r }, t.on_accent, DT_LEFT);
         } else if let Some(pr) = &a.prompt {
-            shape(mem, r, t.sep, rad);
-            shape(mem, inset(r, 1), t.card, rad);
+            glass::float(mem, r, t, rad, a.dpi);
             shape(mem, inset(e, -p(2)), t.accent, rd(8) * 2);
             shape(mem, e, t.bg, rd(6) * 2);
             let ask = match pr {
@@ -57,8 +56,7 @@ pub(super) unsafe fn paint_bar(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) {
                 text(mem, body, a.msg.as_deref().unwrap_or(&ask), label, if a.msg.is_some() { winrust_common::style::BAD } else { t.fg }, DT_LEFT);
             }
         } else if let Some(m) = &a.msg {
-            shape(mem, r, t.sep, rad);
-            shape(mem, inset(r, 1), t.card, rad);
+            glass::float(mem, r, t, rad, a.dpi);
             let dot = p(8);
             let cy = (r.top + r.bottom) / 2;
             shape(mem, RECT { left: r.left + p(18), top: cy - dot / 2, right: r.left + p(18) + dot, bottom: cy + dot / 2 }, if a.connecting.is_some() { t.accent } else { t.dim }, rd(dot));
@@ -67,7 +65,7 @@ pub(super) unsafe fn paint_bar(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) {
     }
 }
 
-/// The open drop-down list: unfolds away from its row, items fade in, the current value has a check mark.
+/// The open drop-down list: unfolds away from its row, items fade in, the current value has a bar at its left.
 pub(super) unsafe fn paint_pick(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) {
     unsafe {
         let p = |v: i32| v * a.dpi / 96;
@@ -81,16 +79,8 @@ pub(super) unsafe fn paint_pick(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) 
             };
             let hh = ((pr.bottom - pr.top) as f32 * (0.35 + 0.65 * k)) as i32;
             let r = if down { RECT { bottom: pr.top + hh, ..pr } } else { RECT { top: pr.bottom - hh, ..pr } };
-            let rad = rd(12) * 2;
-            glass::with_canvas(mem, |g| {
-                for n in [5, 3, 1] {
-                    // a soft shadow, a little lower than the list
-                    let s = inset(r, -p(n));
-                    glass::fill_rounded_on(g, RECT { top: s.top + p(3), bottom: s.bottom + p(3), ..s }, 0, if t.light { 0.05 } else { 0.13 }, if t.square { 0 } else { rad + 2 * p(n) });
-                }
-            });
-            shape(mem, r, t.sep, rad);
-            shape(mem, inset(r, 1), t.card, rad);
+            let rad = rd(8) * 2;
+            glass::float(mem, r, t, rad, a.dpi);
             let saved = SaveDC(mem);
             IntersectClipRect(mem, r.left, r.top + p(2), r.right, r.bottom - p(2));
             let off = if down { 0 } else { r.top - pr.top }; // unfolding upward: the items ride with the top edge
@@ -100,13 +90,15 @@ pub(super) unsafe fn paint_pick(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) 
                 let ir = RECT { left: pr.left + p(6), top: pr.top + off + p(6 + PICK_ROW * j as i32), right: pr.right - p(6), bottom: pr.top + off + p(6 + PICK_ROW * (j as i32 + 1)) };
                 let tone = |c: u32| mix(t.card, c, k);
                 if pk.hover == Some(idx) {
-                    shape(mem, ir, tone(t.hover), rd(8) * 2);
+                    shape(mem, ir, tone(mix(t.card, t.fg, 0.07)), rd(4) * 2);
                 }
                 let sel = pk.cur == Some(idx);
-                ink.body(14.5, &pk.items[idx], RECT { left: ir.left + p(12), right: ir.right - p(36), ..ir }, tone(if sel { t.accent } else { t.fg }), DT_LEFT);
                 if sel {
-                    ink.icon(13.0, "\u{E73E}", RECT { right: ir.right - p(12), ..ir }, tone(t.accent), DT_RIGHT);
+                    if pk.hover != Some(idx) { shape(mem, ir, tone(mix(t.card, t.fg, 0.05)), rd(4) * 2); }
+                    let mid = (ir.top + ir.bottom) / 2;
+                    shape(mem, RECT { left: ir.left, top: mid - p(8), right: ir.left + p(3), bottom: mid + p(8) }, tone(t.accent), rd(3));
                 }
+                ink.body(BODY, &pk.items[idx], RECT { left: ir.left + p(12), right: ir.right - p(10), ..ir }, tone(t.fg), DT_LEFT);
             }
             // a thin scroll thumb when not everything fits
             let total = pk.items.len();

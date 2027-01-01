@@ -202,7 +202,7 @@ pub(crate) fn refresh(done: impl FnOnce() + Send + 'static) {
 pub(crate) fn sync_row() {
     let text = current_text();
     APP.with_borrow_mut(|a| {
-        if let Some(pg) = a.pages.get_mut(WALL_PAGE) {
+        if let Some(pg) = a.pages.get_mut(LOCK_PAGE) {
             for r in &mut pg.rows {
                 if let Row::Item(_, val, Cmd::LockWallpaper) = r {
                     *val = text.clone();
@@ -340,9 +340,9 @@ mod tests {
         assert!(matches!(&lock_rows[1], Row::Item(_, _, Cmd::LockWallpaper)));
         assert!(matches!(&lock_rows[2], Row::Item(_, _, Cmd::LockFromDesktop)));
 
-        let mut fake: Vec<Page> = (0..PAGE_KEYS.len()).map(|i| Page { title: format!("Page{i}"), rows: vec![] }).collect();
-        fake[WALL_PAGE].rows = lock_rows;
-        assert!(find::hits_with(&fake, "lockscreen", |_| true).iter().any(|h| h.page == WALL_PAGE));
-        assert!(find::hits_with(&fake, "блокировки", |_| true).iter().any(|h| h.page == WALL_PAGE && !h.name.is_empty()));
+        let mut fake: Vec<Page> = (0..PAGES).map(|i| Page { title: format!("Page{i}"), rows: vec![] }).collect();
+        fake[LOCK_PAGE].rows = lock_rows;
+        assert!(find::hits_with(&fake, "lockscreen", |_| true).iter().any(|h| h.page == LOCK_PAGE));
+        assert!(find::hits_with(&fake, "блокировки", |_| true).iter().any(|h| h.page == LOCK_PAGE && !h.name.is_empty()));
     }
 }

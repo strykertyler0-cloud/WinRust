@@ -3,9 +3,9 @@
 
 use super::*;
 
-const BTN_W: i32 = 46;
-const BTN_H: i32 = 34;
-const MIN: (i32, i32) = (680, 440); // the smallest window, logical px
+pub(super) const BTN_W: i32 = 46;
+const BTN_H: i32 = 32;
+const MIN: (i32, i32) = (760, 480); // the smallest window, logical px
 
 thread_local! {
     /// (the caption button under the pointer, the one held down) as HT* codes, 0: none.
@@ -23,11 +23,6 @@ fn buttons(cw: i32, dpi: i32) -> [(u32, RECT); 3] {
         };
         (h, RECT { left: cw - p(BTN_W * k), top: 0, right: cw - p(BTN_W * (k - 1)), bottom: p(BTN_H) })
     })
-}
-
-/// The right end of what may stand beside the caption buttons (device px).
-pub(super) fn title_right(cw: i32, dpi: i32) -> i32 {
-    cw - (BTN_W * 3 + 10) * dpi / 96
 }
 
 fn within(r: &RECT, x: i32, y: i32) -> bool {
@@ -82,11 +77,9 @@ fn hit_at(a: &App, x: i32, y: i32, cw: i32, zoomed: bool) -> u32 {
     if !zoomed && y < p(6) {
         return HTTOP;
     }
-    let free = if x < p(SIDE) {
-        y < p(sidebar::SEARCH.0 - 6) && sidebar::header_at(a.dpi, mini::button_visible(), x, y).is_none()
-    } else {
-        y < p(HEAD) && !(show_back(a) && within(&back_rect(cw, a.dpi), x, y)) && !(!a.home && a.page == APPS_PAGE && within(&search_rect(cw, a.dpi).0, x, y))
-    };
+    let used = within(&back_rect(a.dpi), x, y) && can_go_back(a) || searchbox::at(a, cw, x, y).is_some() || titlebar::link_at(x, y).is_some()
+        || x < p(SIDE) && sidebar::at(a, x, y).is_some() || a.page == APPS_PAGE && within(&search_rect(cw, a.dpi).0, x, y);
+    let free = y < p(HEAD) && !used;
     if free { HTCAPTION } else { HTCLIENT }
 }
 
@@ -224,7 +217,7 @@ mod tests {
     use super::*;
 
     fn app(rows: usize, dpi: i32) -> App {
-        let mut pages: Vec<Page> = (0..PAGE_KEYS.len()).map(|_| Page { title: String::new(), rows: Vec::new() }).collect();
+        let mut pages: Vec<Page> = (0..PAGES).map(|_| Page { title: String::new(), rows: Vec::new() }).collect();
         pages[0].rows = (0..rows).map(|i| Row::Info(i.to_string(), String::new())).collect();
         App { pages, dpi, ..App::default() }
     }
@@ -260,12 +253,11 @@ mod tests {
 
     #[test]
     fn the_header_drags_the_window_and_its_controls_do_not() {
-        let a = App { home: true, ..app(3, 96) };
+        let a = App { back: vec![1], ..app(3, 96) };
         let at = |x, y| hit_at(&a, x, y, 1010, false);
-        assert_eq!((at(SIDE - 38, 44), at(SIDE - 63, 44)), (HTCLIENT, HTCAPTION)); // Mini, then its left gap
         assert_eq!((at(1000, 10), at(950, 10), at(900, 10)), (HTCLOSE, HTMAXBUTTON, HTMINBUTTON));
-        assert_eq!((at(500, 2), at(500, 50), at(500, HEAD + 5)), (HTTOP, HTCAPTION, HTCLIENT));
-        assert_eq!((at(40, 40), at(SIDE - 8, 40), at(60, 105)), (HTCLIENT, HTCAPTION, HTCLIENT)); // the logo, beside it, the search
+        assert_eq!((at(500, 2), at(500, 60), at(500, HEAD + 5)), (HTTOP, HTCAPTION, HTCLIENT));
+        assert_eq!((at(24, 24), at(100, 24), at(505, 24), at(60, 90)), (HTCLIENT, HTCAPTION, HTCLIENT, HTCLIENT)); // the arrow, the name, the search, the user
         assert_eq!(hit_at(&a, 950, 1, 1010, true), HTMAXBUTTON); // maximized: the top edge belongs to the buttons
     }
 }

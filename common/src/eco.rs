@@ -111,7 +111,7 @@ pub fn auto_loop() {
         let me = std::process::id();
         let procs = processes();
         let front = procs.iter().find(|p| p.0 == fg).map(|p| p.1.clone()).unwrap_or_default();
-        if !front.is_empty() && crate::install::is_fullscreen_or_busy() {
+        if !front.is_empty() && fullscreen_or_busy() {
             game.clone_from(&front);
         }
         // brought to the front: full speed again, for all of its processes (a browser's tabs are many)
@@ -145,6 +145,17 @@ pub fn auto_loop() {
         changed.retain(|p, c| seen.contains_key(p) || { restore(*p, *c); false });
         cpu = seen;
     }
+}
+
+/// A game or app is in full screen, busy, or presenting.
+fn fullscreen_or_busy() -> bool {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHQueryUserNotificationState(state: *mut i32) -> i32;
+    }
+    let mut state: i32 = 0;
+    // 2 = QUNS_BUSY, 3 = QUNS_RUNNING_D3D_FULL_SCREEN, 4 = QUNS_PRESENTATION_MODE
+    unsafe { SHQueryUserNotificationState(&mut state) == 0 && matches!(state, 2..=4) }
 }
 
 #[cfg(test)]

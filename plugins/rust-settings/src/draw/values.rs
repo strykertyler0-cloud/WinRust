@@ -1,4 +1,4 @@
-//! The values of the rows on screen, kept between frames, and how rows group into cards.
+//! The values of the rows on screen, kept between frames.
 
 use super::*;
 use std::{collections::HashMap, rc::Rc};
@@ -10,6 +10,8 @@ pub(super) enum Value {
     Switch(Option<bool>),
     Level(Option<f32>),
     Kelvin(Option<u32>),
+    /// A slider that stands at a number: where, and the number.
+    Number(Option<(f32, u32)>),
 }
 
 thread_local! {
@@ -22,7 +24,6 @@ thread_local! {
 pub(crate) fn stale() {
     super::paint::forget_frame();
     VALUES.with_borrow_mut(HashMap::clear);
-    security::stale();
     audio::forget();
 }
 
@@ -39,7 +40,7 @@ enum Source {
 impl Source {
     fn of(row: &Row) -> Option<Source> {
         Some(match row {
-            Row::Hint(inner, _) => return Source::of(inner),
+            Row::Hint(inner, _) | Row::Sub(inner) => return Source::of(inner),
             Row::Toggle { key, name, on_when, default, .. } => Source::Toggle { key, name, on_when: *on_when, default: *default },
             Row::Switch(_, read, _) => Source::Switch(*read),
             Row::Cycle(_, _, Op::AppOut(pid)) => Source::AppOut(*pid),
@@ -56,6 +57,7 @@ impl Source {
             Source::Text(read) => Value::Text(read().into()),
             Source::AppOut(pid) => Value::Text(audio::app_out::text(pid).into()),
             Source::Level(Dial::Night) => Value::Kelvin(winrust_common::night_light::temperature()),
+            Source::Level(dial @ Dial::Tweak(id)) => Value::Number(dial.level().map(|v| (v, tweaks::number(id, v)))),
             Source::Level(dial) => Value::Level(dial.level()),
         }
     }
@@ -97,27 +99,14 @@ pub(super) fn value_switch(i: usize, row: &Row) -> Option<bool> {
     }
 }
 
-/// The groups of a page's rows as (first, end): each starts at a header (the first one may have none).
-pub(super) fn groups(heads: &[bool]) -> Vec<(usize, usize)> {
-    let starts: Vec<usize> = (0..heads.len()).filter(|&i| i == 0 || heads[i]).collect();
-    starts.iter().enumerate().map(|(k, &s)| (s, starts.get(k + 1).copied().unwrap_or(heads.len()))).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_row_is_in_one_group_that_starts_at_its_header() {
-        assert_eq!(groups(&[true, false, false, true, false]), [(0, 3), (3, 5)]);
-        assert_eq!(groups(&[false, false, true]), [(0, 2), (2, 3)]);
-        assert!(groups(&[]).is_empty());
-    }
-
-    #[test]
     fn a_changed_value_on_screen_is_noticed() {
         thread_local! { static LEVEL: std::cell::Cell<u32> = const { std::cell::Cell::new(1) }; }
-        let rows = [Row::Header("h".into()), Row::Hint(Box::new(Row::Cycle("a".into(), || LEVEL.get().to_string(), Op::Nop)), "hint".into())];
+        let rows = [Row::Header("h".into()), Row::Sub(Box::new(Row::Hint(Box::new(Row::Cycle("a".into(), || LEVEL.get().to_string(), Op::Scale)), "hint".into())))];
         VALUES.with_borrow_mut(HashMap::clear);
         assert_eq!(&*value_text(1, &rows[1]), "1");
         assert!(shown_values_hold(Some(&rows)));

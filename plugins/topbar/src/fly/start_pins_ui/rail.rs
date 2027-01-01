@@ -15,6 +15,10 @@ pub(in crate::fly) struct StartRailItem {
 }
 pub(in crate::fly) const RAIL_W: i32 = 22;
 pub(in crate::fly) const RAIL_RESERVED: i32 = 26;
+
+/// What the letters take from the width. Windows 11 has no such column: there a click on a letter shows all of them.
+pub(in crate::fly) fn rail_reserved() -> i32 { if winrust_common::style::style().is_win11() { 0 } else { RAIL_RESERVED } }
+
 const RAIL_ITEM_MAX: i32 = 22;
 const RAIL_ITEM_MIN: i32 = 14; // keep one logical font line of clear space between rail labels
 

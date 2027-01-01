@@ -30,6 +30,8 @@ pub(crate) use win11::win11;
 mod paint_tests;
 #[cfg(test)]
 mod win11_tests;
+#[cfg(test)]
+pub(crate) use win11_tests::save as save_bmp;
 
 thread_local! {
     // the running-app mark's own colour per app, by exe path (lower case): "path\tRRGGBB" lines

@@ -4,7 +4,7 @@
 use super::*;
 use std::path::PathBuf;
 
-pub(crate) mod barmenu_ui; pub(crate) mod cards; pub(crate) mod editors;
+pub(crate) mod barmenu_ui; pub(crate) mod views; pub(crate) mod editors;
 pub(crate) mod position_ui;
 pub(crate) mod preview;
 mod preview_buttons;
@@ -13,7 +13,7 @@ pub(crate) mod tiler;
 pub(crate) mod sections;
 mod sections_more; mod start_icon;
 
-pub(crate) use cards::{card_at, card_count, card_rect, click_card, close_view, go_cards, home_max_scroll, is_home, open_view, page_title, paint_home, refresh_index, subtitle, with_index};
+pub(crate) use views::{close_view, is_home};
 
 /// Toggle descriptors for `Op::BarFlag(id)`: `(file, inverted)`.
 /// Special IDs handled explicitly: 0 (Island), 1 (IslandHud), 47 (PrtScRegion), 49/50 (ShotClip/File), 53..=57 (clock).
@@ -33,7 +33,6 @@ const FLAGS: &[(usize, &str, bool)] = &[
     (14, "topbar-no-search.txt", true),
     (15, "topbar-search-pill.txt", false),
     (16, "topbar-no-taskview.txt", true),
-    (17, "topbar-no-store.txt", true),
     (19, "topbar-start-all-shortcuts.txt", true),
     (20, "topbar-no-discord-count.txt", true),
     (21, "topbar-keyboard.txt", false),
@@ -299,7 +298,7 @@ pub(crate) fn choose(owner: HWND, id: u8, i: usize) {
 }
 
 pub(crate) fn rows() -> Vec<Row> {
-    sections::rows_for(cards::current_view())
+    sections::rows_for(views::current_view())
 }
 
 #[cfg(test)]
@@ -347,15 +346,6 @@ mod tests {
             assert_eq!(read_opt_in(&dir, file), Some(0), "{file}: removing it would switch it back on");
         }
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn topbar_grid_fits_all_cards() {
-        assert_eq!(cards::grid_cols(360), 1);
-        assert_eq!(cards::grid_cols(460), 2);
-        assert_eq!(cards::grid_cols(680), 2);
-        assert_eq!(cards::grid_cols(860), 2);
-        assert_eq!(card_count(), 9);
     }
 
     #[test]
@@ -458,7 +448,7 @@ mod tests {
         assert!(sel.is_some_and(|i| i < 3));
         // Choice 29 must not collide with any other BarOpt choice ID in sections, editors, or enhancements.
         let mut seen = HashSet::new();
-        for view in [cards::TopbarView::Island, cards::TopbarView::Position, cards::TopbarView::Buttons, cards::TopbarView::Windows, cards::TopbarView::Shots, cards::TopbarView::Clock, cards::TopbarView::More, cards::TopbarView::Enhancements] {
+        for view in [views::TopbarView::Island, views::TopbarView::Position, views::TopbarView::Buttons, views::TopbarView::Windows, views::TopbarView::Shots, views::TopbarView::Clock, views::TopbarView::More, views::TopbarView::Enhancements] {
             for row in sections::rows_for(view) {
                 let inner = match row { Row::Hint(r, _) => *r, other => other };
                 if let Row::Cycle(_, _, Op::BarOpt(id)) = inner {
@@ -477,7 +467,7 @@ mod tests {
         assert!(sel.is_some_and(|i| i < 3));
         // The old switch is retired: flag 11 stays free, the file belongs to choice 35 and the reset list.
         assert!(!FLAGS.iter().any(|&(_, f, _)| f == "topbar-never-combine.txt"));
-        let buttons = sections::rows_for(cards::TopbarView::Buttons);
+        let buttons = sections::rows_for(views::TopbarView::Buttons);
         assert!(buttons.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Cycle(_, _, Op::BarOpt(35))))));
         assert!(!buttons.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(11))))));
         assert!(include_str!("editors.rs").contains("\"topbar-never-combine.txt\""));
@@ -536,9 +526,9 @@ mod tests {
         for (id, file) in want {
             assert!(FLAGS.contains(&(id, file, false)), "missing or inverted flag ({id}, {file})");
         }
-        let buttons = sections::rows_for(cards::TopbarView::Buttons);
+        let buttons = sections::rows_for(views::TopbarView::Buttons);
         assert!(buttons.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(88))))));
-        let clock = sections::rows_for(cards::TopbarView::Clock);
+        let clock = sections::rows_for(views::TopbarView::Clock);
         for id in [80u8, 81, 82] {
             assert!(clock.iter().any(|r| matches!(r, Row::Switch(_, _, Op::BarFlag(x)) if *x == id)), "missing clock toggle {id}");
         }
@@ -554,7 +544,7 @@ mod tests {
         assert!(!(START_POWER_FLAG_BASE..=96).contains(&98));
         assert_ne!(98, tiler::FLAG);
         assert!(editors::extra_flag_state(98).is_none());
-        let buttons = sections::rows_for(cards::TopbarView::Buttons);
+        let buttons = sections::rows_for(views::TopbarView::Buttons);
         assert!(buttons.iter().any(|r| matches!(r, Row::Switch(_, _, Op::BarFlag(98)))));
         // Reset in editors.rs deletes every file in FLAGS.
         assert!(include_str!("editors.rs").contains("for &(_, f, _) in FLAGS"));
@@ -576,7 +566,7 @@ mod tests {
     fn island_opacity_choice_id_is_unique_round_trips_and_resets() {
         let (labels, _) = choices(31);
         assert_eq!(labels, ["Как у панели", "100 %", "85 %", "70 %", "55 %", "40 %", "0 %"]);
-        let island_rows = sections::rows_for(cards::TopbarView::Island);
+        let island_rows = sections::rows_for(views::TopbarView::Island);
         assert!(island_rows.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Cycle(_, _, Op::BarOpt(31))))));
         assert!(include_str!("editors.rs").contains("\"topbar-island-opacity.txt\""));
 
@@ -609,7 +599,7 @@ mod tests {
     fn island_size_choice_id_is_unique_round_trips_and_resets() {
         let (labels, _) = choices(36);
         assert_eq!(labels, ["80%", "100%", "125%", "150%", "180%"]);
-        let island_rows = sections::rows_for(cards::TopbarView::Island);
+        let island_rows = sections::rows_for(views::TopbarView::Island);
         assert!(island_rows.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Cycle(_, _, Op::BarOpt(36))))));
         assert!(include_str!("editors.rs").contains("ISLAND_SIZE_FILE"));
         assert_eq!(editors::island_size_percent(0), 100);
@@ -636,7 +626,7 @@ mod tests {
         assert_eq!(editors::bar_monitor_text(0, &devices), None); // "Main monitor" keeps no file
         assert_eq!(editors::bar_monitor_text(2, &devices), Some(&devices[1]));
         assert_eq!(choices(33).0[0], "Основной монитор");
-        assert!(sections::rows_for(cards::TopbarView::Windows).iter().any(|r| matches!(r, Row::Cycle(_, _, Op::BarOpt(33)))));
+        assert!(sections::rows_for(views::TopbarView::Windows).iter().any(|r| matches!(r, Row::Cycle(_, _, Op::BarOpt(33)))));
     }
 
     #[test]
@@ -659,7 +649,7 @@ mod tests {
         assert_eq!(read_opt_in(&dir, "topbar-wheel-brightness.txt"), None);
         assert!(!dir.join("topbar-wheel-brightness.txt").exists());
         let _ = std::fs::remove_dir_all(&dir);
-        let windows = sections::rows_for(cards::TopbarView::Windows);
+        let windows = sections::rows_for(views::TopbarView::Windows);
         assert!(windows.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(104))))));
         // Reset action 6 iterates FLAGS to remove every flag file.
         assert!(include_str!("editors.rs").contains("for &(_, f, _) in FLAGS"));
@@ -669,7 +659,7 @@ mod tests {
     fn double_win_guard_defaults_off_and_appears_in_windows() {
         use winrust_common::startmenu;
         assert!(FLAGS.contains(&(112, startmenu::IGNORE_DOUBLE_WIN_FILE, false)));
-        let windows = sections::rows_for(cards::TopbarView::Windows);
+        let windows = sections::rows_for(views::TopbarView::Windows);
         assert!(windows.iter().any(|r| matches!(r, Row::Hint(inner, hint)
             if hint == startmenu::ignore_double_win_hint() && matches!(inner.as_ref(),
                 Row::Switch(label, _, Op::BarFlag(112)) if label == startmenu::ignore_double_win_label()))));
@@ -683,7 +673,7 @@ mod tests {
         assert!(!(START_POWER_FLAG_BASE..=96).contains(&105));
         assert_ne!(105, tiler::FLAG);
         assert!(editors::extra_flag_state(105).is_none());
-        let windows = sections::rows_for(cards::TopbarView::Windows);
+        let windows = sections::rows_for(views::TopbarView::Windows);
         assert!(windows.iter().any(|r| matches!(r, Row::Switch(_, _, Op::BarFlag(105)))));
     }
 
@@ -697,7 +687,7 @@ mod tests {
         assert!(!(START_POWER_FLAG_BASE..=96).contains(&107));
         assert_ne!(107, tiler::FLAG);
         assert!(editors::extra_flag_state(107).is_none());
-        let buttons = sections::rows_for(cards::TopbarView::Buttons);
+        let buttons = sections::rows_for(views::TopbarView::Buttons);
         assert!(buttons.iter().any(|r| matches!(r, Row::Switch(_, _, Op::BarFlag(107)))));
         let dir = std::env::temp_dir().join(format!("wr_vram_opt_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -721,7 +711,7 @@ mod tests {
         assert!(!(START_POWER_FLAG_BASE..=96).contains(&109));
         assert_ne!(109, tiler::FLAG);
         assert!(editors::extra_flag_state(109).is_none());
-        let taskbar = sections::rows_for(cards::TopbarView::Taskbar);
+        let taskbar = sections::rows_for(views::TopbarView::Taskbar);
         assert!(taskbar.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(109))))));
     }
 
@@ -729,14 +719,14 @@ mod tests {
     fn click_through_gaps_is_opt_in_and_exposed_next_to_opacity() {
         assert!(FLAGS.contains(&(114, "topbar-click-through-gaps.txt", false)));
         assert!(editors::extra_flag_state(114).is_none());
-        let rows = sections::rows_for(cards::TopbarView::Taskbar);
+        let rows = sections::rows_for(views::TopbarView::Taskbar);
         assert!(rows.iter().any(|r| matches!(r, Row::Switch(_, _, Op::BarFlag(114)))));
     }
 
     #[test]
     fn end_confirmation_defaults_on_in_windows_settings() {
         assert!(FLAGS.contains(&(115, winrust_common::barmenu::SKIP_END_CONFIRM_FILE, true)));
-        let rows = sections::rows_for(cards::TopbarView::Windows);
+        let rows = sections::rows_for(views::TopbarView::Windows);
         assert!(rows.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(115))))));
     }
 
@@ -750,7 +740,7 @@ mod tests {
         assert!(!(START_POWER_FLAG_BASE..=96).contains(&110));
         assert_ne!(110, tiler::FLAG);
         assert!(editors::extra_flag_state(110).is_none());
-        let taskbar = sections::rows_for(cards::TopbarView::Taskbar);
+        let taskbar = sections::rows_for(views::TopbarView::Taskbar);
         assert!(taskbar.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(110))))));
     }
 
@@ -764,7 +754,7 @@ mod tests {
         assert!(!(START_POWER_FLAG_BASE..=96).contains(&113));
         assert_ne!(113, tiler::FLAG);
         assert!(editors::extra_flag_state(113).is_none());
-        let shots = sections::rows_for(cards::TopbarView::Shots);
+        let shots = sections::rows_for(views::TopbarView::Shots);
         assert!(shots.iter().any(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::BarFlag(113))))));
         let dir = std::env::temp_dir().join(format!("wr_prtsc_primary_opt_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

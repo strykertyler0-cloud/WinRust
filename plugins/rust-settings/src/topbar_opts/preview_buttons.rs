@@ -31,7 +31,8 @@ pub(super) unsafe fn paint_buttons(dc: HDC, ink: &mut Ink, b: RECT, t: &Theme, p
     let mut gx = ctr_gx + ((left_gx - ctr_gx) as f32 * al_t).round() as i32;
     let rx_end = bar.right - p(8);
     let show_hib = read_opt("topbar-no-bar-hibernate.txt") == 0;
-    let vis_pwr: Vec<u8> = order.into_iter().filter(|&id| show_hib || id != 1).collect();
+    let on_bar = super::flag_fn::<67>() == Some(true);
+    let vis_pwr: Vec<u8> = order.into_iter().filter(|&id| on_bar && (show_hib || id != 1)).collect();
     let pwr_n = vis_pwr.len() as i32;
     let pwr: Vec<(RECT, &str, u32)> = vis_pwr.iter().map(|&id| {
         let target = vis_pwr.iter().position(|&x| x == id).unwrap_or(0) as f32;
@@ -75,7 +76,7 @@ pub(super) unsafe fn paint_buttons(dc: HDC, ink: &mut Ink, b: RECT, t: &Theme, p
                 drawn.push((rr, tag, if matches!(tag, "SW" | "SC" | "RB") { t.fg } else { rgb(255, 255, 255) }));
                 gx += w + gap;
             }
-            glass::fill_rounded_on(g, RECT { left: sep1, top: cy - p(8), right: sep1 + 1, bottom: cy + p(8) }, t.fg, 0.16, 0);
+            if on_bar { glass::fill_rounded_on(g, RECT { left: sep1, top: cy - p(8), right: sep1 + 1, bottom: cy + p(8) }, t.fg, 0.16, 0); }
             if let Some(s2) = sep2 { glass::fill_rounded_on(g, RECT { left: s2, top: cy - p(8), right: s2 + 1, bottom: cy + p(8) }, t.fg, 0.16, 0); }
             for &(cr, _, _) in &pwr { glass::fill_rounded_on(g, cr, t.fg, 0.1, rd(6)); }
             for &(wr, kind) in &wids {

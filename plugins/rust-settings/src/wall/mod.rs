@@ -94,7 +94,7 @@ fn color_of(file: &Path) -> Option<String> {
 
 /// The value of the "Solid color" row, read at every paint; empty while the wallpaper is a picture.
 pub(super) fn color_text() -> String {
-    backdrop::still().0.and_then(|f| color_of(&f)).unwrap_or_default()
+    backdrop::still().0.and_then(|f| color_of(&f)).unwrap_or_else(|| tr!("rust_settings.verb_choose").into())
 }
 
 /// A click on the "Solid color" row.

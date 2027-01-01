@@ -3,17 +3,18 @@
 use super::paint::settled;
 use super::values::shown_values_hold;
 use super::*;
-use winrust_common::{Lang, style::{Style, style, ui_face}};
+use winrust_common::{Lang, style::{Style, mac_light, style, ui_face}};
 
-/// What a whole frame takes from outside the page: colours, style, font, language, whether the sidebar lists the taskbar.
-type Look = (Theme, Style, &'static str, Lang, bool);
+/// What a whole frame takes from outside the page: colours, style, font, language, whether the taskbar has pages here, whether the
+/// card of the glass style is the light one.
+type Look = (Theme, Style, &'static str, Lang, bool, bool);
 
 thread_local! {
     /// Of the last whole frame; None once something may have changed since: `VALUES` are then no longer those it shows.
     static LOOK: std::cell::Cell<Option<Look>> = const { std::cell::Cell::new(None) };
 }
 
-fn look(t: Theme) -> Look { (t, style(), ui_face(), lang!(), topbar_installed()) }
+fn look(t: Theme) -> Look { (t, style(), ui_face(), lang!(), topbar_installed(), mac_light()) }
 
 /// Keeps the look of a frame that is about to be painted. A scroll frame leaves the sidebar and the header in the old one.
 pub(super) fn painting(t: Theme, whole: bool) -> Theme {
@@ -36,10 +37,7 @@ pub(crate) fn page_unchanged(rows: Option<&[Row]>, layout: Option<&[display::Mon
     }
     let (page, searching) = APP.with_borrow(|a| (a.page, !a.nav_query.is_empty()));
     if searching {
-        return false; // the sidebar lists rows of every page
-    }
-    if page == SECURITY_PAGE && security::is_home() {
-        return security::cards_hold() && settled();
+        return false; // the search lists rows of every page
     }
     let rows_hold = APP.with_borrow(|a| {
         let Some(old) = a.pages.get(page).map(|p| p.rows.as_slice()) else { return false };
@@ -47,7 +45,7 @@ pub(crate) fn page_unchanged(rows: Option<&[Row]>, layout: Option<&[display::Mon
         layout.is_none_or(|l| l == a.layout) && old.len() == new.len() && old.iter().zip(new).all(|(o, n)| same_look(o, n))
     });
     // the values last: a COM call in them can run the window procedure, which may drop the frame
-    rows_hold && !(page == TOPBAR_PAGE && topbar_opts::is_home()) && shown_values_hold(rows) && settled()
+    rows_hold && shown_values_hold(rows) && settled()
 }
 
 /// The two rows are drawn the same, their live values aside. Rows that read something else while painting (pictures,
@@ -56,6 +54,7 @@ fn same_look(a: &Row, b: &Row) -> bool {
     use std::mem::discriminant as kind;
     match (a, b) {
         (Row::Header(x), Row::Header(y)) => x == y,
+        (Row::Hero(k, l, v), Row::Hero(j, m, w)) => *k != Hero::Clock && (k, l, v) == (j, m, w), // the time goes on
         (Row::Info(l, v), Row::Info(m, w)) => (l, v) == (m, w),
         (Row::Progress(l, v), Row::Progress(m, w)) => (l, v) == (m, w),
         (Row::State(l, v, s), Row::State(m, w, t)) => (l, v, kind(s)) == (m, w, kind(t)),
@@ -73,6 +72,10 @@ fn same_look(a: &Row, b: &Row) -> bool {
         (Row::Arrange(k), Row::Arrange(j)) => k == j, // its displays are `App::layout`
         (Row::CtxMenuItem(i, s, f, l, c), Row::CtxMenuItem(j, t, g, m, d)) => (i, s, f, l, c) == (j, t, g, m, d),
         (Row::Hint(x, h), Row::Hint(y, i)) => h == i && same_look(x, y),
+        (Row::Title(l, v), Row::Title(m, w)) => (l, v) == (m, w),
+        (Row::Aside, Row::Aside) => true,
+        (Row::Styles(k), Row::Styles(j)) => k == j, // its colours are the styles' own, the one in use is the look's
+        (Row::Sub(x), Row::Sub(y)) => same_look(x, y),
         _ => false,
     }
 }
@@ -83,6 +86,9 @@ fn same_cmd(a: &Cmd, b: &Cmd) -> bool {
         (Cmd::Vpn(x), Cmd::Vpn(y)) => x.on == y.on,
         (Cmd::BtDevice(x), Cmd::BtDevice(y)) => x == y,
         (Cmd::DefaultApps(_, x), Cmd::DefaultApps(_, y)) => x == y,
+        (Cmd::OpenPage(x), Cmd::OpenPage(y)) => x == y,
+        (Cmd::BarView(x), Cmd::BarView(y)) => x == y,
+        (Cmd::SecView(x), Cmd::SecView(y)) => x == y,
         (Cmd::Uninstall(..), _) => false, // has a picture
         _ => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
@@ -102,16 +108,20 @@ mod tests {
         let vpn = |on| Row::Item("vpn".into(), String::new(), Cmd::Vpn(ext::Vpn { name: "vpn".into(), pbk: None, on }));
         assert!(same_look(&info("a"), &info("a")) && !same_look(&info("a"), &info("b")));
         assert!(same_look(&hint("a"), &hint("a")) && !same_look(&hint("a"), &hint("b")));
+        let sub = |v: &str| Row::Sub(Box::new(info(v)));
+        assert!(same_look(&sub("a"), &sub("a")) && !same_look(&sub("a"), &sub("b")) && !same_look(&sub("a"), &info("a")));
+        assert!(same_look(&Row::Styles(2), &Row::Styles(2)) && !same_look(&Row::Styles(2), &Row::Styles(3)));
+        assert!(same_look(&Row::Aside, &Row::Aside) && !same_look(&Row::Title("a".into(), "b".into()), &Row::Title("a".into(), "c".into())));
         assert!(same_look(&vpn(true), &vpn(true)) && !same_look(&vpn(true), &vpn(false)));
         assert!(same_look(&Row::Cycle("a".into(), text, Op::Res), &Row::Cycle("a".into(), text, Op::Res)));
-        assert!(!same_look(&Row::Cycle("a".into(), text, Op::Res), &Row::Cycle("a".into(), text, Op::Nop)));
+        assert!(!same_look(&Row::Cycle("a".into(), text, Op::Res), &Row::Cycle("a".into(), text, Op::Scale)));
         assert!(!same_look(&Row::Cycle("a".into(), text, Op::Mute), &Row::Switch("a".into(), off, Op::Mute)));
         assert!(!same_look(&Row::Progress("a".into(), 1), &Row::Progress("a".into(), 2)));
     }
 
     #[test]
     fn rows_that_read_while_painting_are_always_painted_again() {
-        for row in [Row::Styles(0), Row::Preview(0), Row::BarPreview(0, 0), Row::PowerOrder, Row::Walls(vec![], 0)] {
+        for row in [Row::Preview(0), Row::BarPreview(0, 0), Row::PowerOrder, Row::Walls(vec![], 0)] {
             assert!(!same_look(&row, &row));
         }
     }

@@ -120,7 +120,7 @@ fn wide_260(s: &str) -> [u16; 260] {
     a
 }
 
-fn save(to: &std::path::Path, px: &[u32], w: i32, h: i32) {
+pub(crate) fn save(to: &std::path::Path, px: &[u32], w: i32, h: i32) {
     let size = 54 + px.len() as u32 * 4;
     let mut out = b"BM".to_vec();
     for v in [size, 0, 54, 40, w as u32, (-h) as u32, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] { out.extend(v.to_le_bytes()); }

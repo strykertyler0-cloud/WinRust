@@ -159,8 +159,8 @@ mod fly_tests {
         }
         assert_eq!(rows_in(640, 128), ROWS); // the usual panel: ten rows under the store banner
         assert_eq!(rows_in(640, 66), ROWS, "no banner: still ten, the panel keeps its size");
-        assert_eq!(rows_in(480, 128), 6); // 1600x1200 at 200 %: a shorter panel, the search field stays on screen
-        assert_eq!(rows_in(128 + 112 + 3 * 40, 128), 3);
+        assert_eq!(rows_in(440, 128), 6); // 1600x1200 at 200 %: a shorter panel, the search field stays on screen
+        assert_eq!(rows_in(128 + 56 + 3 * 40, 128), 3);
         assert_eq!(rows_in(100, 128), 0, "nonsense in, nothing out");
     }
 
@@ -643,7 +643,7 @@ mod tile_tests {
 
     #[test]
     fn each_start_power_icon_offers_cancel_and_returns_to_the_row() {
-        use super::{Act, CONFIRM, power_order, rects, run_act};
+        use super::{Act, CONFIRM, POWER_MENU, power_order, rects, run_act};
         if crate::mac() {
             return; // that style arms the button instead of asking
         }
@@ -654,6 +654,7 @@ mod tile_tests {
         let _guard = HideStartPowerGuard::set(0);
         CONFIRM.set(-1);
         for p in power_order() {
+            POWER_MENU.set(true); // the power button's menu
             let at = |a| rects(Kind::Start).into_iter().find(|&(_, v)| v == a).unwrap().0;
             let icon = at(Act::Power(p));
             // Only dispatch the icon and Cancel. Never execute the action under test.
@@ -664,8 +665,10 @@ mod tile_tests {
             assert!(at(Act::PowerGo(p)).right < cancel.left);
             unsafe { run_act(Act::PowerNo, cancel, cancel.left) };
             assert_eq!(CONFIRM.get(), -1);
+            assert!(!POWER_MENU.replace(true), "the choice closed the menu");
             assert_eq!(rects(Kind::Start).iter().filter(|(_, a)| matches!(a, Act::Power(_))).count(), power_order().len());
         }
+        POWER_MENU.set(false);
     }
 
     #[test]
@@ -732,7 +735,14 @@ mod tile_tests {
         assert_eq!(filtered, crate::visible_start_power(base_power_order(), mask));
         let (w, h) = super::size(Kind::Start);
         let prects = power_rects(w, h);
-        assert_eq!(prects.len(), filtered.len());
+        if !crate::start_mac() {
+            assert!(prects.len() == 1 && prects[0].1 == Act::PowerMenu);
+            POWER_MENU.set(true);
+            assert_eq!(super::power_menu_rects(w, h).iter().filter(|(_, a)| matches!(a, Act::Power(_))).count(), filtered.len());
+            POWER_MENU.set(false);
+        } else {
+            assert_eq!(prects.len(), filtered.len());
+        }
         assert!(prects.iter().all(|(rc, _)| rc.right > rc.left && rc.bottom > rc.top));
         assert_eq!(win7::power_menu_rows(w, h, filtered.len()), filtered.len().min(win7::power_menu_rows(w, h, 16)));
 

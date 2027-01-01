@@ -117,8 +117,7 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
             super::dashboard::draw(dc, w, m, hot, &fonts);
         } else {
         let y = |v: i32| top_pad + scaled(v);
-        let mod_lines = crate::widgets::mod_lines();
-        let btns = buttons(w, h, m.is_some(), timer, DATE_W.get(), m.is_none() && !mod_lines.is_empty(), zoom);
+        let btns = buttons(w, h, m.is_some(), timer, DATE_W.get(), zoom);
         let muted = VOL.get().1;
         // what the button under the pointer does, in the place of the second line
         let label: Option<String> = match hot {
@@ -178,17 +177,6 @@ pub(super) unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>, alert: 
                             let bat_c = battery_color(pct, ac, SAVER.load(Relaxed), dim);
                             battery(dc, RECT { left: w - scaled(100), top: cy - scaled(10), right: w - scaled(16), bottom: cy + scaled(10) }, pct, ac, bat_c, dim, &fonts, zoom);
                         }
-                    }
-                }
-                if !mod_lines.is_empty() && has_controls(h, zoom) {
-                    let (row, badge) = (mod_row(w, h, zoom), wash(0.1));
-                    let mut x = row.left;
-                    for line in &mod_lines {
-                        let r = RECT { left: x, right: (x + crate::widgets::island_line_width(dc, fonts.small, line) + scaled(16)).min(row.right), ..row };
-                        if r.right - r.left < scaled(30) { break; }
-                        round_fill(dc, r, badge, scaled(9) as f32);
-                        crate::widgets::island_paint(dc, fonts.small, line, RECT { left: r.left + scaled(8), right: r.right - scaled(8), ..row }, badge, white);
-                        x = r.right + scaled(5);
                     }
                 }
             }

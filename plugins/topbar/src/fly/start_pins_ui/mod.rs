@@ -3,12 +3,17 @@
 
 use super::*;
 
-pub(super) const START_HEADER_H: i32 = 34;
-pub(super) const PIN_H: i32 = 86;
+pub(super) const START_HEADER_H: i32 = 44;
+pub(super) const PIN_H: i32 = 90;
 pub(super) const LIST_H: i32 = 40;
 const RECENT_H: i32 = 64;
-pub(super) const LETTER_H: i32 = 24;
-pub(super) const SECTION_GAP: i32 = 20;
+/// What stays free left and right of Start's tiles and rows; a heading starts `HEAD_X` from the edge, over the icons.
+pub(super) const MARGIN: i32 = 32;
+pub(super) const HEAD_X: i32 = MARGIN + 12;
+/// Rows of pinned tiles shown until "Show all" is clicked.
+const PIN_ROWS: usize = 3;
+pub(super) const LETTER_H: i32 = 32;
+pub(super) const SECTION_GAP: i32 = 12;
 pub(super) const GROUP_COLS: usize = 4;
 pub(super) const GROUP_CARD_W: i32 = 400;
 pub(super) const GROUP_TITLE_H: i32 = 48;
@@ -80,6 +85,7 @@ thread_local! {
     pub(super) static PIN_DRAG: Cell<Option<PinDrag>> = const { Cell::new(None) };
     pub(super) static TILE_GLIDE: RefCell<HashMap<String, (f32, f32, std::time::Instant)>> = RefCell::new(HashMap::new());
     pub(super) static CARET_ON: Cell<bool> = const { Cell::new(true) };
+    static PINS_ALL: Cell<bool> = const { Cell::new(false) }; // "Show all" over the pinned tiles was clicked
 }
 
 pub(super) fn lock_pins() -> std::sync::MutexGuard<'static, crate::start_pins::PinLayout> {
@@ -103,9 +109,27 @@ pub(super) fn default_group_name() -> &'static str {
     tr!("topbar.new_group")
 }
 
+/// The button at the right end of a heading: what it says, what it does, and its logical left and right.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct HeadButton {
+    pub(super) label: &'static str,
+    pub(super) act: Act,
+    pub(super) left: i32,
+    pub(super) right: i32,
+}
+
+impl HeadButton {
+    /// As wide as its text needs, up to a third of Start, ending where the tiles end.
+    pub(super) fn new(label: &'static str, act: Act, w: i32) -> Self {
+        let right = w - MARGIN;
+        let wide = label.chars().map(|c| if c.is_ascii() { 7 } else { 13 }).sum::<i32>() + 24;
+        Self { label, act, left: right - wide.clamp(56, (w / 3).max(56)), right }
+    }
+}
+
 #[derive(Clone)]
 pub(super) enum StartNode {
-    SectionHeader { text: &'static str, top: i32, bottom: i32, hint: Option<(&'static str, i32)> },
+    SectionHeader { text: &'static str, top: i32, bottom: i32, hint: Option<(&'static str, i32)>, button: Option<HeadButton> },
     LetterHeader { label: String, top: i32, bottom: i32 },
     PinTile { idx: usize, left: i32, top: i32, right: i32, bottom: i32 },
     AppRow { idx: usize, left: i32, top: i32, right: i32, bottom: i32, tile: bool },
@@ -143,13 +167,13 @@ mod all_list_tests;
 use grouped::{grouped_grid_for_entries, grouped_list_nodes, list_row_left};
 #[cfg(test)]
 use grouped::grouped_grid_nodes;
-use rail::{rail_geometry_at_scroll, RAIL_RESERVED};
+use rail::{rail_geometry_at_scroll, rail_reserved};
 #[cfg(test)]
 use rail::rail_geometry;
 pub(in crate::fly) use rail::{active_rail, letter_at, rail_jump_target, rail_scroll, rail_scroll_limit, reset_rail_scroll, set_rail_scroll, StartRailItem};
 pub(in crate::fly) use all_list::{row_text_bounds, start_icon_sizes};
 use all_list::START_LIST_ICON_PX;
-pub(in crate::fly) use layout::{visible_pin_count, clamp_start_scroll, clip_to_vp, max_scroll_y, start_layout, start_node_rect, start_vp_bottom};
+pub(in crate::fly) use layout::{pin_slot, shown_pins, toggle_all_pins, forget_all_pins, visible_pin_count, clamp_start_scroll, clip_to_vp, max_scroll_y, start_layout, start_node_rect, start_vp_bottom};
 pub(in crate::fly) use names::{app_name_for_path, resolve_uwp_pin_name, warm_pin_names};
 pub(in crate::fly) use nav::{activate_start_sel, launch_path, move_start_sel, open_pin_group_at};
 pub(in crate::fly) use letters::{close_start_letters, jump_to_letter, paint_start_letters, start_content_rects, start_letters_active, toggle_start_letters};

@@ -1,8 +1,6 @@
 use crate::*;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-pub(crate) const MOD_KEY0: i32 = 100;
-
 pub(crate) static LAST_HOTKEY_SIG: std::sync::Mutex<Option<([u32; 3], bool)>> = std::sync::Mutex::new(None);
 
 /// Another program had the search key at the last try.
@@ -64,69 +62,3 @@ pub(crate) unsafe fn reload_hotkeys(h: HWND) {
     }
     InvalidateRect(h, null(), 0); // hints show configurable shortcuts, not just the global hotkeys
 }
-pub(crate) unsafe fn load_mods(h: HWND) {
-    use winrust_common::mods::Mod;
-    // an elevated card would run a user-writable file as admin: mods only with normal rights
-    if winrust_common::proc::elevated() {
-        return;
-    }
-    let mut mods = winrust_common::mods::load();
-    load_scripts();
-    // a script's hotkeys and commands join the list as "rhai:<script>:<h|c><n>" commands
-    let scripts = st(|s| s.scripts.iter().map(|x| x.2.clone()).collect::<Vec<_>>());
-    for (si, sc) in scripts.iter().enumerate() {
-        let Some(sc) = sc else { continue };
-        for (i, (combo, _)) in sc.hotkeys.iter().enumerate() {
-            if let Some((m, vk)) = winrust_common::mods::combo(combo) {
-                mods.push(Mod::Hotkey { mods: m, vk, cmd: format!("{}{si}:h{i}", quick::SCRIPT) });
-            }
-        }
-        for (i, (name, _)) in sc.commands.iter().enumerate() {
-            mods.push(Mod::Command { name: name.clone(), cmd: format!("{}{si}:c{i}", quick::SCRIPT) });
-        }
-    }
-    let old = st(|s| s.mod_keys.len());
-    for i in 0..old {
-        UnregisterHotKey(h, MOD_KEY0 + i as i32);
-    }
-    let mut keys = vec![];
-    for m in &mods {
-        if let Mod::Hotkey { mods, vk, cmd } = m {
-            if RegisterHotKey(h, MOD_KEY0 + keys.len() as i32, mods | MOD_NOREPEAT, *vk) != 0 {
-                keys.push(cmd.clone());
-            } // taken by another program: skipped
-        }
-    }
-    st(|s| (s.mods, s.mod_keys) = (mods, keys));
-    mods_rt::reset(h);
-}
-
-/// The script mods, loaded again only when a file is new or changed (loading runs the script's top level). A script that
-/// fails to load says why once, and stays out until it is edited.
-pub(crate) unsafe fn load_scripts() {
-    let Some(d) = winrust_common::mods::dir() else { return };
-    let mut files: Vec<(std::path::PathBuf, std::time::SystemTime)> = fs::read_dir(&d).into_iter().flatten().flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("rhai")))
-        .filter_map(|e| Some((e.path(), e.metadata().ok()?.modified().ok()?)))
-        .collect();
-    files.sort();
-    let old = st(|s| std::mem::take(&mut s.scripts));
-    let mut out = vec![];
-    for (p, t) in files {
-        if let Some(keep) = old.iter().find(|o| o.0 == p && o.1 == t) {
-            out.push(keep.clone());
-            continue;
-        }
-        let ctx = script::Ctx { name: p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), dir: d.clone() };
-        let loaded = fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|src| script::load(&src, std::sync::Arc::new(script_host::WinHost), ctx));
-        match loaded {
-            Ok(sc) => out.push((p, t, Some(std::sync::Arc::new(sc)))),
-            Err(e) => {
-                note(&winrust_common::trf!("rust_search.the_mod_did_not_load", p.display(), e = e), MB_ICONERROR);
-                out.push((p, t, None));
-            }
-        }
-    }
-    st(|s| s.scripts = out);
-}
-

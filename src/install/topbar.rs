@@ -1,17 +1,11 @@
 //! topbar: the bottom bar instead of the taskbar, plus reshell hotkeys and the PowerShell profile block.
-use super::lyrics;
 use crate::*;
 
 pub(crate) fn bar_dir() -> PathBuf {
     program_files().join("topbar")
 }
 
-/// The View Bar Spotify widget lives in the signed-in user's profile, so its settings.ini is writable even though the installer
-/// runs elevated. Everything in that profile is done `launch::as_user`. None when nobody is signed in.
-pub(crate) fn vbs_exe() -> Option<PathBuf> {
-    user_local_appdata().map(|d| d.join(r"WinRust\spotify-widget\view-bar-spotify.exe"))
-}
-
+/// The signed-in user's profile, not the elevated account's: everything in it is done `launch::as_user`. None when nobody is signed in.
 pub(crate) fn user_local_appdata() -> Option<PathBuf> {
     winrust_common::launch::user_profile().map(|p| p.join(r"AppData\Local"))
 }
@@ -143,43 +137,40 @@ pub(crate) fn shells_run(script: &str) -> Result<(), String> {
     r
 }
 
-/// Rusty lyrics: next to the bar. It ends at once until the user switches it on ("Rusty lyrics: on" in the search).
-fn lyrics_install(payload: &Path) {
-    let exe = bar_dir().join("rusty-lyrics.exe");
-    let _ = run("taskkill", &["/f", "/im", "rusty-lyrics.exe"]);
-    soft("rusty-lyrics", put(&payload.join("rusty-lyrics.exe"), &exe));
-    if user_roaming_appdata().is_some_and(|d| winrust_common::launch::as_user(|| lyrics::add(&d.join(r"WinRust\mods"))) == Some(true)) {
-        let _ = winrust_common::launch::program(&exe.to_string_lossy());
+/// The two Spotify mods that earlier versions installed with the bar: their programs, mod files and the `viewbar` command.
+fn spotify_mods_gone() {
+    for exe in ["rusty-lyrics.exe", "view-bar-spotify.exe"] {
+        let _ = run("taskkill", &["/f", "/im", exe]);
     }
-}
-
-/// View Bar Spotify, its mod file and the `viewbar` command, all in the signed-in user's profile.
-fn widget_install(src: &Path) {
-    let (Some(exe), Some(la), Some(ra)) = (vbs_exe(), user_local_appdata(), user_roaming_appdata()) else { return };
-    let _ = run("taskkill", &["/f", "/im", "view-bar-spotify.exe"]);
-    let placed = winrust_common::launch::as_user(|| {
-        let _ = fs::create_dir_all(exe.parent().unwrap());
-        let mods = ra.join(r"WinRust\mods");
-        let _ = fs::create_dir_all(&mods);
-        let _ = fs::write(mods.join("view-bar-spotify.txt"), include_str!("../../mods/view-bar-spotify.txt"));
-        let wa = la.join(r"Microsoft\WindowsApps");
-        let _ = fs::create_dir_all(&wa);
-        let _ = fs::write(wa.join("viewbar.cmd"), format!("@echo off\r\nrem View Bar Spotify\r\nset \"how=\"\r\nif /i \"%~1\"==\"off\" set \"how=--close\"\r\nstart \"\" \"{}\" %how%\r\n", exe.display()));
-        put(src, &exe)
+    for f in crate::update::target_files(&bar_dir().join("rusty-lyrics.exe")) {
+        soft("rusty-lyrics", super::owned::remove_file(&f));
+    }
+    let (Some(la), Some(ra)) = (user_local_appdata(), user_roaming_appdata()) else { return };
+    winrust_common::launch::as_user(|| {
+        let dir = la.join(r"WinRust\spotify-widget");
+        if super::owned::plain_dir(&dir) == Ok(true) {
+            let mut files = crate::update::target_files(&dir.join("view-bar-spotify.exe"));
+            files.extend(["settings.ini", "settings.ini.novo", "errors.log"].map(|n| dir.join(n)).into_iter().filter(|p| p.is_file()));
+            let _ = super::owned::remove(&dir, &files);
+        }
+        for f in ["rusty-lyrics.txt", "rusty-lyrics.rhai", "rusty-lyrics-start.txt", "view-bar-spotify.txt", r"settings\rusty-lyrics.ini"] {
+            let _ = fs::remove_file(ra.join(r"WinRust\mods").join(f));
+        }
+        let _ = fs::remove_file(la.join(r"Microsoft\WindowsApps\viewbar.cmd"));
     });
-    soft("view-bar-spotify", placed.unwrap_or(Ok(())));
-    let _ = winrust_common::launch::program(&exe.to_string_lossy());
 }
 
 pub(crate) fn bar_install() -> Result<(), String> {
-    with_payload(&["topbar.exe", "rs-du.exe", "reshell.exe", "oxid-settings.exe", "view-bar-spotify.exe", "rusty-lyrics.exe"], |d| {
+    with_payload(&["topbar.exe", "rs-du.exe", "reshell.exe", "oxid-settings.exe"], |d| {
         fs::create_dir_all(bar_dir()).map_err(|e| e.to_string())?;
         let _ = run("taskkill", &["/f", "/im", "oxid-settings.exe"]);
         put(&d.join("oxid-settings.exe"), &bar_dir().join("oxid-settings.exe"))?;
-        widget_install(&d.join("view-bar-spotify.exe"));
         let dst = bar_dir().join("topbar.exe");
-        let _ = run("taskkill", &["/f", "/im", "topbar.exe"]);
+        // replaced while it runs: rs-shell starts an ended bar again at once, and that would hold the file
         put(&d.join("topbar.exe"), &dst)?;
+        let watched = !winrust_common::proc::pids("rs-shell.exe").is_empty();
+        let _ = run("taskkill", &["/f", "/im", "topbar.exe"]);
+        clear_aside(&dst);
         fs::create_dir_all(tm_dir()).map_err(|e| e.to_string())?;
         put(&d.join("rs-du.exe"), &tm_dir().join("rs-du.exe"))?; // topbar menu "Чистильщик диска"
         let rsh = bar_dir().join("reshell.exe"); // Win+1/2/3 desktop hotkeys, no args = hotkeys
@@ -191,7 +182,9 @@ pub(crate) fn bar_install() -> Result<(), String> {
             reg_add_str(RUN_KEY, "reshell", &format!("\"{}\"", rsh.display()))?; // fallback
         }
         let _ = winrust_common::launch::program(&rsh.to_string_lossy());
-        run(dst.to_str().unwrap(), &["--restore"])?; // clean state in case a killed instance left the taskbar hidden
+        if !watched {
+            run(dst.to_str().unwrap(), &["--restore"])?; // clean state in case a killed instance left the taskbar hidden
+        } // else the new bar is up already, as after a crash: this would undo what it has just set
         // The bar runs elevated (a task with the highest run level starts it at logon without a UAC prompt): that lets it close
         // elevated windows and click elevated apps' tray icons. It starts everything else through explorer, i.e. unelevated.
         // Fallback when the task cannot be made: the plain Run key and a normal-rights bar.
@@ -202,7 +195,7 @@ pub(crate) fn bar_install() -> Result<(), String> {
             reg_add_str(RUN_KEY, "topbar", &format!("\"{}\"", dst.display()))?;
             let _ = winrust_common::launch::program(&dst.to_string_lossy()); // normal user token, like rs-launcher
         }
-        lyrics_install(d);
+        spotify_mods_gone();
         if feeds_hidden()
             && let Ok(j) = topbar_journal() {
                 soft("feeds-policy", apply_feeds_policy(&j));
@@ -264,23 +257,7 @@ pub(crate) fn bar_uninstall() -> Result<(), String> {
     }
     restore_theme_left_behind();
     let _ = run("taskkill", &["/f", "/im", "oxid-settings.exe"]);
-    let _ = run("taskkill", &["/f", "/im", "rusty-lyrics.exe"]);
-    let _ = run("taskkill", &["/f", "/im", "view-bar-spotify.exe"]);
-    if let (Some(exe), Some(la), Some(ra)) = (vbs_exe(), user_local_appdata(), user_roaming_appdata()) {
-        winrust_common::launch::as_user(|| {
-            lyrics::remove(&ra.join(r"WinRust\mods"));
-            let dir = exe.parent().unwrap();
-            if super::owned::plain_dir(dir) == Ok(true) {
-                let mut files = crate::update::target_files(&exe);
-                if !files.is_empty() {
-                    files.extend(["settings.ini", "settings.ini.novo", "errors.log"].map(|n| dir.join(n)).into_iter().filter(|p| p.is_file()));
-                }
-                let _ = super::owned::remove(dir, &files);
-            }
-            let _ = fs::remove_file(ra.join(r"WinRust\mods\view-bar-spotify.txt"));
-            let _ = fs::remove_file(la.join(r"Microsoft\WindowsApps\viewbar.cmd"));
-        });
-    }
+    spotify_mods_gone();
     soft("PowerShell profile", profile_uninstall());
     // Hook settings must not keep pointing to an exe that is about to go. Runs as the session user (their settings.json).
     let exe = bar_dir().join("topbar.exe");

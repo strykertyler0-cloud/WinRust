@@ -151,6 +151,14 @@ pub(super) unsafe fn run_panel_act(a: Act, rect: RECT, x: i32) {
             _ = launch(i);
         }
         Act::StartLetter(i) => start_bar::jump(FH.get(), &start_layout(phone::content_w(size(Kind::Start).0)), i),
+        Act::StartView => {
+            crate::start_prefs::set_grid(!crate::start_prefs::grid());
+            clamp_start_scroll(size(Kind::Start).0);
+        }
+        Act::PinsAll => {
+            toggle_all_pins();
+            clamp_start_scroll(size(Kind::Start).0);
+        }
         Act::LetterHeader(_) => {
             toggle_start_letters();
         }
@@ -189,10 +197,10 @@ pub(super) unsafe fn run_panel_act(a: Act, rect: RECT, x: i32) {
         }
         Act::PinGroupMember(_) => {}
         Act::PowerMenu => {
-            // Two-column Win7 Start's shut-down arrow: open or close the power menu above the button.
-            if crate::start_win7() {
+            // opens or closes the power menu above the button
+            {
                 let (w, h) = size(Kind::Start);
-                let open = !POWER_MENU.get() && win7::power_menu_rows(w, h, power_order().len()) > 0;
+                let open = !POWER_MENU.get() && (!crate::start_win7() || win7::power_menu_rows(w, h, power_order().len()) > 0);
                 POWER_MENU.set(open);
                 CONFIRM.set(-1);
                 OVER.set(None);

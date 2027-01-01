@@ -43,7 +43,7 @@ pub(crate) fn sync() -> bool {
     APP.with_borrow_mut(|a| {
         let Some(i) = a.pages.iter_mut().position(|p| update(&mut p.rows, locked)) else { return false };
         a.nav_hover = None;
-        if a.home || i != a.page { return false; }
+        if i != a.page { return false; }
         // Positions of search hits and open lists below the controls have changed.
         (a.hover, a.keyed, a.pick, a.found, a.armed) = (None, None, None, None, None);
         true

@@ -56,7 +56,6 @@
 - [Star-Verlauf](#star-verlauf)
 - [Mitwirkende](#mitwirkende)
 - [Für Entwickler](#für-entwickler)
-- [WinRust Store](#winrust-store)
 - [Lizenz](#lizenz)
 
 </details>
@@ -106,10 +105,6 @@ Die Windows-Suche ist optional: Auf einem abgespeckten Windows (zum Beispiel ein
 
 Wenn die UAC-Abfrage nach dem Passwort **eines anderen Administrators** fragt, landen die Einstellungen pro Benutzer (Autostart-Einträge, geplante Aufgaben, PowerShell-Profil, Suchberechtigungen) trotzdem bei dem Benutzer, der angemeldet ist, nicht bei dem Administrator, dessen Passwort Sie eingegeben haben. Kann das Installationsprogramm nicht erkennen, wer das ist, bricht es ab, bevor es etwas ändert.
 
-**Automatische Updates:** Nach der ersten Installation prüft eine geplante Aufgabe `WinRust-update` (läuft als SYSTEM, ohne UAC-Abfrage) beim Start und stündlich, sofern online, nach der neuesten Version (und stößt im Hintergrund die 30-Tage-Quarantäne-Bereinigung von `rs-du` an). Sie lädt die neue `WinRust.exe` (und jedes Programm, das eine Version eigenständig mitbringt) herunter und prüft jede Datei gegen ein Manifest, das mit dem Schlüssel des Projekts signiert ist (eine manipulierte oder unsignierte Version wird abgelehnt); die neue `WinRust.exe` ersetzt dann die installierten Programme, die sich von den mitgelieferten unterscheiden. Nur bereits installierte Dateien werden ersetzt. Ein laufendes Programm wechselt beim nächsten Start auf die neue Version (bei der Anmeldung oder nach einem Neustart). Bei einer getakteten Verbindung (zum Beispiel dem Hotspot eines Handys) fragt sie, bevor sie eine Version herunterlädt. Protokoll: `%ProgramData%\plugin-launcher\install.log` (Zeilen mit `autoupdate:`). Zum Abschalten deaktivieren Sie die Aufgabe `WinRust-update` in der Aufgabenplanung; **WinRust entfernen** löscht sie.
-
-**Neueste Builds von main:** Jeder Push auf `main` lädt die Artefakte **`WinRust`** (x64) und **`WinRust-arm64`** unter **Actions → `build`** hoch, falls Sie Korrekturen vor der nächsten Version möchten. Sie können außerdem **Entwickler-Builds erhalten** (standardmäßig aus) unter **WinRust-Einstellungen → WinRust-Updates** oder im **WinRust Updater** aktivieren. Die Suche erfolgt anonym. Bei aktiver automatischer Aktualisierung und deaktivierter Option „Nur benachrichtigen“ installiert WinRust geprüfte, signierte Builds automatisch. Downloads unsignierter Actions-Builds nutzen Git Credential Manager ohne Administratorrechte und erfordern vor jeder Installation eine Bestätigung. Beim Ausschalten können Sie die signierte Stable-Version wiederherstellen oder auf das nächste Stable-Release warten.
-
 **Manuelles Update:** Laden Sie die neue `WinRust.exe` von der Releases-Seite herunter, führen Sie sie als Administrator aus und drücken Sie auf der ersten Seite **Aktualisieren…** (erscheint, wenn sich mindestens eine installierte Komponente vom Installationsprogramm unterscheidet): Abweichende Komponenten sind angehakt, wählen Sie ab, was bleiben soll, und drücken Sie **Aktualisieren**. Ihre Einstellungen und die gespeicherten ursprünglichen Windows-Werte bleiben erhalten.
 
 Das Installationsprogramm ist auf Englisch. In seiner Ecke gibt es ein Sprach-Auswahlmenü – English, Русский, 日本語, Português (Brasil), 简体中文, Čeština, Español, Deutsch, Français, Türkçe, 繁體中文（台灣）, 한국어, Українська, العربية, Polski (ein Text ohne Übersetzung erscheint auf Englisch); dieselbe Liste steckt hinter dem Zahnrad der Leiste (**Leisteneinstellungen → Sprache**), und rust-settings hat sie auf der Seite Personalisierung (**Sprache der Oberfläche**). Die Wahl wird in `%ProgramData%\WinRust\lang.txt` gespeichert (`en`, `ru`, `ja`, `pt`, `zh`, `cs`, `es`, `de`, `fr`, `tr`, `zh-TW`, `ko`, `uk`, `ar`, `pl`); jedes laufende WinRust-Programm wechselt innerhalb einer Sekunde, ohne Neustart (ein Fenster, das manche Texte beim Öffnen erzeugt, etwa Menüs oder Spaltenköpfe, zeigt sie beim nächsten Öffnen in der neuen Sprache).
@@ -126,7 +121,6 @@ Manche Antivirenprogramme (Kaspersky, ESET, ein paar Engines bei VirusTotal) sch
 
 So prüfen Sie, was Sie heruntergeladen haben:
 
-- `Get-FileHash WinRust.exe` muss mit dem Hash in der `manifest.txt` derselben Version übereinstimmen (mit dem Schlüssel des Projekts signiert; der Auto-Updater prüft dieselbe Datei);
 - der gesamte Quellcode liegt in diesem Repository, und die CI baut und testet jeden Push.
 
 Wenn das Installationsprogramm meldet, dass eine Datei entfernt wurde, war es Ihr Antivirenprogramm: Stellen Sie sie aus der Quarantäne wieder her und melden Sie es bitte dem Hersteller als Fehlalarm (die meisten haben dafür ein Webformular).
@@ -136,7 +130,7 @@ Wenn das Installationsprogramm meldet, dass eine Datei entfernt wurde, war es Ih
 - **WinRust entfernen** auf der ersten Seite des Installationsprogramms macht alles rückgängig: Windows-Suche, Taskleiste, Explorer und Dienste kommen zurück.
 - Ohne das Installationsprogramm (zum Beispiel wenn das Antivirenprogramm es gelöscht hat): **Einstellungen → Apps → Installierte Apps → WinRust → Deinstallieren** bewirkt dasselbe wie WinRust entfernen.
 - Einzelne Plugins: `plugin-launcher uninstall <plugin>` (siehe [Befehlszeile](#befehlszeile)).
-- Wenn alles entfernt wird, verschwinden auch Caches und Protokolle, und WinRust fragt, ob Ihre Einstellungen gelöscht werden sollen (`--settings` in der Befehlszeile). Mods, ungespeicherter Editor-Text und Registrierungssicherungen bleiben immer erhalten.
+- Wenn alles entfernt wird, verschwinden auch Caches und Protokolle, und WinRust fragt, ob Ihre Einstellungen gelöscht werden sollen (`--settings` in der Befehlszeile). Ungespeicherter Editor-Text und Registrierungssicherungen bleiben immer erhalten.
 - **Wenn der Bildschirm ohne Taskleiste oder Desktop zurückbleibt:** Drücken Sie Strg+Alt+Entf → Task-Manager → Neuen Task ausführen → `explorer.exe`, führen Sie dann das Installationsprogramm aus und drücken Sie WinRust entfernen.
 
 Beim Deinstallieren stellt `rust-explorer` die Startwerte der Dienste und die vor der Installation gespeicherte svchost-Gruppierungsschwelle wieder her. Dienste, deren Starteinstellungen geändert wurden, kehren außerdem in den vor der Änderung gespeicherten Zustand (laufend oder gestoppt) zurück. Ältere Installationen können nur die Werte wiederherstellen, die sie gespeichert haben.
@@ -147,7 +141,7 @@ Beim Deinstallieren stellt `rust-explorer` die Startwerte der Dienste und die vo
 <summary><b>rust-search</b> · Dateisuche über alle NTFS-Laufwerke, Alt+Leertaste</summary>
 <br>
 
-Mit topbar öffnet Win+R den Ausführen-Modus: Verlauf, Ordner-Vervollständigung (Tab), Strg+Umschalt+Enter führt als Administrator aus. Win+S öffnet die Suche, Win+Q schließt das aktive Fenster (anpassbar). Sofortige Treffer über den Dateien: ein Rechner (`2+2*2`, Enter kopiert), Windows-Werkzeuge und Einstellungen nach Namen, `kill <name>` beendet ein Programm, die Befehle Ihrer Mods. Der **Mod-Store** ist oben im Startmenü angepinnt (oder tippen Sie `mods`): Community-Mods in der WinRust-Mod-Sprache (Hotkeys, Suchbefehle, Timer, Reaktionen auf Fenster / Akku / Zwischenablage, Widgets auf der Leiste, Textbausteine; in einer Sandbox, mit vor der Installation angezeigten Berechtigungen), mit **✓ Von einem Moderator geprüft** markiert, wenn geprüft und signiert ([eigenen erstellen](mods/README.md)). Um Ordner aus den Ergebnissen herauszuhalten, tragen Sie sie in `%APPDATA%\WinRust\search-exclude.txt` ein, eine Zeile pro Eintrag: `D:\Builds` (dieser Ordner und alles darin), `W:` (das ganze Laufwerk) oder `node_modules` (Dateien oder Ordner mit diesem Namen an beliebiger Stelle); die nächste Suche verwendet die Datei. Um ein Laufwerk nicht zu indizieren, deaktivieren Sie seine Aufgabe `rs-search-<Buchstabe>` in der Aufgabenplanung (Admin): Neuinstallation und Updates lassen sie deaktiviert. Innerhalb von Dateien suchen Sie mit `text:begriff *.rs C:\ordner` (Endungen und Ordner sind optional; Standard: Ihr Benutzerprofil): liest reine Textdateien, PDF- und Office-Dokumente, zuletzt geänderte Dateien zuerst. Es gibt keine Hintergrund-Indizierung: Die erste Suche liest die Dateien und kann Minuten dauern (das Antivirenprogramm prüft jede beim Öffnen), spätere dauern Sekunden. Was sie gelernt hat, liegt in `%LOCALAPPDATA%\rs-search\content.bin` (ein paar hundert MB bei Hunderttausenden Dateien).
+Mit topbar öffnet Win+R den Ausführen-Modus: Verlauf, Ordner-Vervollständigung (Tab), Strg+Umschalt+Enter führt als Administrator aus. Win+S öffnet die Suche, Win+Q schließt das aktive Fenster (anpassbar). Sofortige Treffer über den Dateien: ein Rechner (`2+2*2`, Enter kopiert), Windows-Werkzeuge und Einstellungen nach Namen, `kill <name>` beendet ein Programm. Um Ordner aus den Ergebnissen herauszuhalten, tragen Sie sie in `%APPDATA%\WinRust\search-exclude.txt` ein, eine Zeile pro Eintrag: `D:\Builds` (dieser Ordner und alles darin), `W:` (das ganze Laufwerk) oder `node_modules` (Dateien oder Ordner mit diesem Namen an beliebiger Stelle); die nächste Suche verwendet die Datei. Um ein Laufwerk nicht zu indizieren, deaktivieren Sie seine Aufgabe `rs-search-<Buchstabe>` in der Aufgabenplanung (Admin): Neuinstallation und Updates lassen sie deaktiviert. Innerhalb von Dateien suchen Sie mit `text:begriff *.rs C:\ordner` (Endungen und Ordner sind optional; Standard: Ihr Benutzerprofil): liest reine Textdateien, PDF- und Office-Dokumente, zuletzt geänderte Dateien zuerst. Es gibt keine Hintergrund-Indizierung: Die erste Suche liest die Dateien und kann Minuten dauern (das Antivirenprogramm prüft jede beim Öffnen), spätere dauern Sekunden. Was sie gelernt hat, liegt in `%LOCALAPPDATA%\rs-search\content.bin` (ein paar hundert MB bei Hunderttausenden Dateien).
 
 **Was es in Windows ändert:** Deaktiviert den Windows-Suchdienst, blockiert SearchHost.exe, blendet das Suchfeld der Taskleiste aus
 
@@ -167,7 +161,7 @@ Mit topbar öffnet Win+R den Ausführen-Modus: Verlauf, Ordner-Vervollständigun
 
 Pop-up-Benachrichtigungen ohne Explorer; Suche, Aufgabenansicht und Zahnrad lassen sich ausblenden; ein breites Suchfeld, Textgröße und eine Touch-Tastatur-Schaltfläche. Neue Optionen: die App-Reihe zentriert; jede Leiste zeigt nur die Fenster ihres Monitors; Vorschauen per Klick für mehrere Fenster; PrtSc nimmt einen Bereich auf; kein Alt+Tab-Hover und kein Store-Banner. Ein Klick auf eine Benachrichtigung zeigt ihren vollen Text, und die Netzwerkliste hat einen VPN-Knopf. Seit v0.8.7: Einrast-Vorschau beim Ziehen, Win+Pfeiltasten ohne Explorer, virtuelle Desktops über die Aufgabenansicht-Schaltfläche, Sprunglisten von Apps, auf eine App-Schaltfläche gezogene Dateien öffnen sich darin, VPN-Kachel und Lautstärkemixer in den Schnelleinstellungen, ein Kalender unter dem Datum der Dynamic Island, eine Rückfrage vor Sperren, Energie sparen oder Herunterfahren, optionale Papierkorb-Schaltfläche und GPU-Widget, Symbolgröße und Symbolabstand im Infobereich. Win+Umschalt+S öffnet eine Werkzeugleiste: Bereich, Fenster oder ganzer Bildschirm, als Screenshot oder Video aufnehmen; Win+Umschalt+R startet und beendet eine Aufnahme (MP4 mit dem Ton des Rechners und, falls eingeschaltet, dem Mikrofon, in `Videos\Screen Recordings`).
 
-**Was es in Windows ändert:** Blendet die Standard-Taskleiste aus. Installiert außerdem **reshell** (Hotkeys: Win+Strg+1/2/3 und Win+\` wechseln Desktops (Win+1..9,0 / Win+Shift+1..9,0 öffnen die App-Schaltflächen der Leiste), Win+D zeigt den Desktop, Win+I öffnet die Einstellungen, Win+E den Dateimanager; bringt die Taskleiste zurück, falls die Leiste abstürzt), **rs-du** und einen Block im PowerShell-Profil (`zoxide`, `grep`=rg, `ll`=eza, `cat`=bat; tut nichts, wenn sie fehlen). Wenn **rust-settings** ebenfalls installiert ist, öffnet **Leisteneinstellungen** die Seite **Topbar** in den WinRust-Einstellungen (8-Karten-Layout, Live-Vorschauen, nativer Leistenmenü-Editor und Schalter für die Sichtbarkeit von Uhr und Sound-Symbol). Ohne **rust-settings** öffnet das Zahnrad (oder **Leisteneinstellungen** im Rechtsklickmenü der Leiste) das eigenständige Einstellungsfenster mit Abschnitten links: Design und Farben (der Stil, beliebige Farbe der Leiste und der WinRust-Fenster, Deckkraft der Leiste), Gespeicherte Designs (eigene Designs speichern und zwischen ihnen wechseln), Position und Größe (untere / obere / linke / rechte Kante, automatisches Ausblenden, Größe von Leiste, Symbolen und Text), Schaltflächen auf der Leiste (zentriert oder links wie in Windows 10, Start in der äußersten linken Ecke, welche Schaltflächen erscheinen), Fenster und Benachrichtigungen (Einrasten, Kacheln, eine Leiste auf jedem Monitor, Alt+Tab), Sprache und Zurücksetzen; Änderungen wirken sofort, die Tastatur funktioniert ebenfalls (Pfeile, Enter, Tab, Esc). App-Schaltflächen lassen sich per Ziehen umsortieren. Außerdem: Start gruppiert Apps nach ihrem Startmenü-Ordner (angeheftete Apps bleiben oben, der Rest bleibt gelistet); mit dem breiten Suchfeld tippen Sie direkt hinein und die Ergebnisse öffnen sich darüber; eingebaute CPU- und Speicher-Widgets; die Leiste jedes zusätzlichen Monitors kann ihre eigenen Infobereich-Symbole zeigen; ein Mittelklick beim Ziehen eines Fensters schickt es auf den nächsten Monitor. Installiert außerdem [View Bar Spotify](plugins/view-bar-spotify/README.md), ein Now-Playing-Widget auf der Leiste (`viewbar` öffnet es, `viewbar off` schließt es).
+**Was es in Windows ändert:** Blendet die Standard-Taskleiste aus. Installiert außerdem **reshell** (Hotkeys: Win+Strg+1/2/3 und Win+\` wechseln Desktops (Win+1..9,0 / Win+Shift+1..9,0 öffnen die App-Schaltflächen der Leiste), Win+D zeigt den Desktop, Win+I öffnet die Einstellungen, Win+E den Dateimanager; bringt die Taskleiste zurück, falls die Leiste abstürzt), **rs-du** und einen Block im PowerShell-Profil (`zoxide`, `grep`=rg, `ll`=eza, `cat`=bat; tut nichts, wenn sie fehlen). Wenn **rust-settings** ebenfalls installiert ist, öffnet **Leisteneinstellungen** die Seite **Topbar** in den WinRust-Einstellungen (8-Karten-Layout, Live-Vorschauen, nativer Leistenmenü-Editor und Schalter für die Sichtbarkeit von Uhr und Sound-Symbol). Ohne **rust-settings** öffnet das Zahnrad (oder **Leisteneinstellungen** im Rechtsklickmenü der Leiste) das eigenständige Einstellungsfenster mit Abschnitten links: Design und Farben (der Stil, beliebige Farbe der Leiste und der WinRust-Fenster, Deckkraft der Leiste), Gespeicherte Designs (eigene Designs speichern und zwischen ihnen wechseln), Position und Größe (untere / obere / linke / rechte Kante, automatisches Ausblenden, Größe von Leiste, Symbolen und Text), Schaltflächen auf der Leiste (zentriert oder links wie in Windows 10, Start in der äußersten linken Ecke, welche Schaltflächen erscheinen), Fenster und Benachrichtigungen (Einrasten, Kacheln, eine Leiste auf jedem Monitor, Alt+Tab), Sprache und Zurücksetzen; Änderungen wirken sofort, die Tastatur funktioniert ebenfalls (Pfeile, Enter, Tab, Esc). App-Schaltflächen lassen sich per Ziehen umsortieren. Außerdem: Start gruppiert Apps nach ihrem Startmenü-Ordner (angeheftete Apps bleiben oben, der Rest bleibt gelistet); mit dem breiten Suchfeld tippen Sie direkt hinein und die Ergebnisse öffnen sich darüber; eingebaute CPU- und Speicher-Widgets; die Leiste jedes zusätzlichen Monitors kann ihre eigenen Infobereich-Symbole zeigen; ein Mittelklick beim Ziehen eines Fensters schickt es auf den nächsten Monitor.
 
 </details>
 
@@ -231,7 +225,7 @@ Einstellungen in Rust: Anzeige (Auflösung, Bildwiederholrate), Sound (Lautstär
 <summary><b>rust-shortcuts</b> · Tastenkürzel-Einstellungen (<code>WinRust Shortcuts</code> im Startmenü)</summary>
 <br>
 
-Tastenkürzel-Einstellungen (`WinRust Shortcuts` im Startmenü): globale und fensterinterne Tastenkürzel für die 6 WinRust-Werkzeuge in der Registrierung anzeigen und anpassen (`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`), mit Tastenaufnahme, Konfliktprüfung, Live-Neuladen und Zurücksetzen auf die Standardwerte. Bewusst nicht in `%APPDATA%\WinRust\shortcuts.txt`: Standardtasten von Windows/Dialogen/OS-Shell (`Strg+C`/`X`/`V`/`A`, `Esc`, `Umschalt+Entf`, `Alt+Tab`, `Win+1..9,0 / Win+Shift+1..9,0` usw.), `wintools`, `rust-settings` und Mod-Hotkeys von `rust-search`.
+Tastenkürzel-Einstellungen (`WinRust Shortcuts` im Startmenü): globale und fensterinterne Tastenkürzel für die 6 WinRust-Werkzeuge in der Registrierung anzeigen und anpassen (`rust-search`, `topbar`, `rust-explorer`, `rtaskmgr-win32`, `photoview`, `wiztree`), mit Tastenaufnahme, Konfliktprüfung, Live-Neuladen und Zurücksetzen auf die Standardwerte. Bewusst nicht in `%APPDATA%\WinRust\shortcuts.txt`: Standardtasten von Windows/Dialogen/OS-Shell (`Strg+C`/`X`/`V`/`A`, `Esc`, `Umschalt+Entf`, `Alt+Tab`, `Win+1..9,0 / Win+Shift+1..9,0` usw.), `wintools`, `rust-settings`.
 
 **Was es in Windows ändert:** Nichts, außer der Datei, einer Verknüpfung und `%APPDATA%\WinRust\shortcuts.txt`.
 
@@ -407,7 +401,6 @@ flowchart LR
     search["rust-search"]
     launcher["rs-launcher"]
     oxid["oxid-settings"]
-    spotify["view-bar-spotify"]
   end
 
   subgraph tools["Apps und Werkzeuge"]
@@ -434,7 +427,6 @@ flowchart LR
   topbar --> reshell
   topbar --> rsdu
   topbar --> oxid
-  topbar --> spotify
   explorer --> rsshell
   search --> launcher
   taskmgr --> rsdu
@@ -492,7 +484,6 @@ plugin-launcher update <plugin>|all        (neu installieren aus payload\ in ein
 plugin-launcher uninstall <plugin>
 plugin-launcher rollback --yes           (alles entfernen)
 plugin-launcher try [minutes]            (die Leiste 15 min aus einem temporären Ordner, dann alles wie vorher)
-plugin-launcher autoupdate               (eine Update-Prüfung jetzt: was die Aufgabe WinRust-update ausführt)
 ```
 
 Vor dem Installieren führen Sie `plugin-launcher install rust-explorer topbar --dry-run --json` aus. Es gibt ein JSON-Objekt auf stdout aus mit einem Array `components`. Jeder Eintrag hat eine `order` (ab 1), einen `name` und eine `warning`. `topbar` steht zum Beispiel vor `rust-explorer`, auch wenn Sie es an zweiter Stelle nennen. Das ist die Reihenfolge, in der `install` die gewählten Komponenten betrachtet. Eine tatsächliche Installation überspringt bereits installierte Komponenten. Die Vorschau lässt Einstellungen und Dateien unberührt, einschließlich der Sprache des Installationsprogramms. Verwenden Sie beide Flags ohne `--yes` oder `--lang`.
@@ -512,10 +503,6 @@ Er behält die WinRust-Taskleiste und -Werkzeuge bei, während Windows Desktop-S
 2. Eine Zeile in `payload.txt`.
 3. `src/install/<name>.rs` mit einem Install/Uninstall-Paar (und einer `mod`-Zeile in `src/install/mod.rs`). Speichern Sie die ursprünglichen Werte, bevor Sie etwas ändern, damit die Deinstallation sie zurücksetzen kann.
 4. Ein Eintrag in `PLUGINS` (`src/main.rs`). Das Fenster, seine Höhe und die Befehlszeile finden ihn von selbst.
-
-## WinRust Store
-
-WinRust hält keine Projektdaten vor: Jedes Projekt bringt seine eigene `winrust.toml`, Medien und Downloads mit, und WinRust führt nur einen Index genehmigter Projekte und Dateihashes. Genehmigungen sind an einen Commit plus einen SHA-256-Hash gebunden (Bilder inklusive). Die Installation erfolgt pro Benutzer, nie als Admin. Die vollständige Spezifikation steht in `docs/store.md` und ein Beispielmanifest in `docs/examples/winrust.toml`.
 
 ## Lizenz
 

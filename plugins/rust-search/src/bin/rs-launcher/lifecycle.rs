@@ -84,7 +84,6 @@ pub(crate) unsafe fn drop_gone(h: HWND) {
 }
 
 pub(crate) unsafe fn show(h: HWND, run: bool) {
-    load_mods(h);
     let (x, y) = {
         let mut pt: POINT = zeroed();
         GetCursorPos(&mut pt);
@@ -133,7 +132,6 @@ pub(crate) unsafe fn show(h: HWND, run: bool) {
     start_anim(h);
     if !run { check_recent(h); drives::check(h, None); }
     if run { refresh_programs(h); } else if st(|s| !s.text.is_empty()) { refresh(h); }
-    mods_rt::search_card(!run);
 }
 pub(crate) unsafe fn hide(h: HWND) {
     finish_ime(h);
@@ -146,7 +144,6 @@ pub(crate) unsafe fn hide(h: HWND) {
         s.edit.drag = false;
     });
     start_anim(h);
-    mods_rt::search_card(false);
 }
 
 pub(crate) fn ease(v: &mut f32, target: f32, k: f32, eps: f32, moving: &mut bool) {
@@ -215,13 +212,11 @@ pub(crate) unsafe fn refresh(h: HWND) {
         return apply_recent(h);
     }
     let hw = h as isize;
-    let mods = st(|s| s.mods.clone());
-    let scripts: Vec<_> = st(|s| s.scripts.iter().map(|x| x.2.clone()).collect());
     if q.trim_start().starts_with(content::PREFIX) {
         return search_text(h, seq, q);
     }
     std::thread::spawn(move || {
-        // Pinned matches precede calculator, commands and mods so Enter opens them.
+        // Pinned matches precede the calculator and commands so Enter opens them.
         let mut found = ask_with_layout(&q);
         winrust_common::apps::include_system_links(&mut found, &q);
         let pins = winrust_common::search::pins();
@@ -236,8 +231,7 @@ pub(crate) unsafe fn refresh(h: HWND) {
         let (pinned_apps, apps): (Vec<String>, Vec<String>) = apps.into_iter().partition(|p| winrust_common::search::is_pinned(&pins, p));
         res.extend(pinned_apps);
         res.extend(apps);
-        res.extend(quick::answers(&q, &mods, winrust_common::proc::list));
-        res.extend(mods_rt::search_rows(&q, &scripts));
+        res.extend(quick::answers(&q, winrust_common::proc::list));
         res.extend(place::ordered(found));
         if QUERY_SEQ.load(SeqCst) == seq {
             *ANSWER.lock().unwrap() = Some((seq, res));

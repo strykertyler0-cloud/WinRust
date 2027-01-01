@@ -3,42 +3,10 @@
 //! moved in with one rename, so a power cut never leaves a half-written exe. Also a test target (std only).
 use std::{fs, io::Read, path::{Path, PathBuf}};
 
-use crate::staging;
-
-fn with_ext(p: &Path, ext: &str) -> PathBuf {
-    PathBuf::from(format!("{}.{ext}", p.display()))
-}
-
-/// A free name for the old file: a previous `.old` may still belong to a running program.
-fn aside(dst: &Path) -> PathBuf {
-    olds(dst).iter().for_each(|(_, p)| drop(fs::remove_file(p)));
-    let Some((last, _)) = olds(dst).pop() else { return with_ext(dst, "old") };
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    with_ext(dst, &format!("old{}", t.max(last.saturating_add(1)))) // the newest also when the clock was set back
-}
-
-// Integer parsing alone also accepts a leading plus and padding, which the updater never writes.
-fn positive_decimal(s: &str) -> bool {
-    !s.is_empty() && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit())
-}
+use crate::staging::{self, aside, olds, positive_decimal, with_ext};
 
 pub(crate) fn is_staging_dir(name: &str) -> bool {
     name.strip_prefix("update-").is_some_and(|pid| positive_decimal(pid) && pid.parse::<u32>().is_ok())
-}
-
-/// The files `aside` has made for `dst`, the newest last.
-fn olds(dst: &Path) -> Vec<(u64, PathBuf)> {
-    let (Some(dir), Some(name)) = (dst.parent(), dst.file_name()) else { return vec![] };
-    let prefix = format!("{}.old", name.to_string_lossy()).to_lowercase();
-    let mut v: Vec<(u64, PathBuf)> = fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
-        let n = e.file_name().to_string_lossy().to_lowercase();
-        let t = n.strip_prefix(&prefix)?;
-        // aside writes only a bare .old or a positive decimal number without padding.
-        if (!t.is_empty() && !positive_decimal(t)) || !e.file_type().ok()?.is_file() { return None; }
-        Some((if t.is_empty() { 0 } else { t.parse().ok()? }, e.path()))
-    }).collect();
-    v.sort();
-    v
 }
 
 /// Uninstall must remove backups before the live exe, or the next sweep could bring it back.
@@ -73,18 +41,6 @@ pub(crate) fn sweep_target(t: &Path, restore: bool) {
 
 pub(crate) fn swap_all(new: &Path, targets: &[PathBuf]) -> Result<(), String> {
     swap_with_backups(new, targets).map(drop)
-}
-
-/// Keep the path chosen by this swap. An older, still running launcher may also have a backup.
-pub(crate) fn swap_launcher(new: &Path, target: &Path) -> Result<PathBuf, String> {
-    let target = target.to_owned();
-    let mut done = swap_with_backups(new, std::slice::from_ref(&target))?;
-    Ok(done.pop().expect("one launcher target").1)
-}
-
-/// Replace in one rename. A missing or busy backup must never leave WinRust.exe absent.
-pub(crate) fn restore_launcher(target: &Path, backup: PathBuf) -> Result<(), String> {
-    fs::rename(&backup, target).map_err(|e| format!("{}: {e}", backup.display()))
 }
 
 fn swap_with_backups<'a>(new: &Path, targets: &'a [PathBuf]) -> Result<Vec<(&'a PathBuf, PathBuf)>, String> {
@@ -171,44 +127,6 @@ pub(crate) fn same_bytes(a: &Path, b: &Path) -> bool {
             return true;
         }
     }
-}
-
-/// Picks which installer exe should feed `WinRust Updater.exe`: when a newer installed `WinRust.exe`
-/// is kept on disk, keep using it so an older running installer never downgrades `WinRust Updater.exe`.
-pub(crate) fn updater_source<'a>(newer_installed: bool, installed_self: &'a Path, running: &'a Path) -> &'a Path {
-    if newer_installed && installed_self.is_file() { installed_self } else { running }
-}
-
-/// Whether `WinRust Updater.exe` needs to be copied or swapped from `source_exe`.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum BinarySync {
-    Keep,
-    Copy,
-    Swap,
-}
-
-/// Work `sync_updater_presence` needs to perform for `WinRust Updater.exe` and its Start Menu shortcut.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct UpdaterSyncPlan {
-    pub(crate) binary: BinarySync,
-    pub(crate) write_shortcut: bool,
-}
-
-/// Decides whether `WinRust Updater.exe` and its Start Menu shortcut need updating.
-/// Skips both the full-binary copy/swap and the PowerShell shortcut write when already in sync.
-pub(crate) fn plan_updater_sync(source_exe: &Path, upd_exe: &Path, lnk: &Path) -> UpdaterSyncPlan {
-    let same_path = source_exe.canonicalize().ok().zip(upd_exe.canonicalize().ok()).is_some_and(|(a, b)| a == b);
-    let binary = if same_path || !source_exe.is_file() {
-        BinarySync::Keep
-    } else if !upd_exe.is_file() {
-        BinarySync::Copy
-    } else if same_bytes(source_exe, upd_exe) {
-        BinarySync::Keep
-    } else {
-        BinarySync::Swap
-    };
-    let write_shortcut = binary != BinarySync::Keep || !lnk.is_file();
-    UpdaterSyncPlan { binary, write_shortcut }
 }
 
 #[cfg(test)]
@@ -323,41 +241,6 @@ mod tests {
     }
 
     #[test]
-    fn launcher_rollback_keeps_live_file_when_backup_is_locked_then_retries() {
-        use std::os::windows::fs::OpenOptionsExt;
-        let d = dir("launcher-locked");
-        let (t, n) = (d.join("WinRust.exe"), d.join("staged.exe"));
-        fs::write(&t, "original").unwrap();
-        fs::write(&n, "new").unwrap();
-        let backup = swap_launcher(&n, &t).unwrap();
-        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&backup).unwrap();
-        assert!(restore_launcher(&t, backup.clone()).is_err());
-        assert_eq!(fs::read_to_string(&t).unwrap(), "new");
-        drop(lock);
-        restore_launcher(&t, backup).unwrap();
-        assert_eq!(fs::read_to_string(&t).unwrap(), "original");
-    }
-
-    #[test]
-    fn launcher_rollback_never_substitutes_an_older_backup() {
-        use std::os::windows::fs::OpenOptionsExt;
-        let d = dir("launcher-missing");
-        let (t, n) = (d.join("WinRust.exe"), d.join("staged.exe"));
-        let older = d.join("WinRust.exe.old");
-        fs::write(&older, "v1").unwrap();
-        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&older).unwrap();
-        fs::write(&t, "v2").unwrap();
-        fs::write(&n, "v3").unwrap();
-        let backup = swap_launcher(&n, &t).unwrap();
-        drop(lock);
-        assert_eq!(fs::read_to_string(&backup).unwrap(), "v2");
-        fs::remove_file(&backup).unwrap();
-        assert!(restore_launcher(&t, backup).is_err());
-        assert_eq!(fs::read_to_string(&t).unwrap(), "v3");
-        assert_eq!(fs::read_to_string(&older).unwrap(), "v1");
-    }
-
-    #[test]
     fn the_newest_version_comes_back() {
         use std::os::windows::fs::OpenOptionsExt;
         let d = dir("newest");
@@ -425,18 +308,6 @@ mod tests {
     }
 
     #[test]
-    fn updater_source_keeps_newer_installed_copy_instead_of_downgrading() {
-        let d = dir("source");
-        let (installed, running) = (d.join("WinRust.exe"), d.join("old-installer.exe"));
-        fs::write(&running, b"v0.8.7").unwrap();
-        // Without an installed copy on disk, fall back to the running installer even if newer_installed is true.
-        assert_eq!(updater_source(true, &installed, &running), running.as_path());
-        fs::write(&installed, b"v0.8.9").unwrap();
-        assert_eq!(updater_source(true, &installed, &running), installed.as_path());
-        assert_eq!(updater_source(false, &installed, &running), running.as_path());
-    }
-
-    #[test]
     fn same_bytes_checks_equal_different_missing_and_multichunk_files() {
         let d = dir("same-bytes");
         let (a, b) = (d.join("a.exe"), d.join("b.exe"));
@@ -458,35 +329,4 @@ mod tests {
         assert!(!same_bytes(&a, &sub));
     }
 
-    #[test]
-    fn plan_updater_sync_skips_when_binary_and_shortcut_are_already_in_sync() {
-        let d = dir("sync-noop");
-        let (src, upd, lnk) = (d.join("WinRust.exe"), d.join("WinRust Updater.exe"), d.join("WinRust Updater.lnk"));
-        let payload = vec![0x33u8; 70_000];
-        fs::write(&src, &payload).unwrap();
-        fs::write(&upd, &payload).unwrap();
-        fs::write(&lnk, b"lnk").unwrap();
-        assert_eq!(plan_updater_sync(&src, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Keep, write_shortcut: false });
-        assert_eq!(plan_updater_sync(&upd, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Keep, write_shortcut: false });
-    }
-
-    #[test]
-    fn plan_updater_sync_detects_missing_or_changed_binary_and_missing_shortcut() {
-        let d = dir("sync-work");
-        let (src, upd, lnk) = (d.join("WinRust.exe"), d.join("WinRust Updater.exe"), d.join("WinRust Updater.lnk"));
-        // Missing source: nothing to copy, only create shortcut if missing.
-        assert_eq!(plan_updater_sync(&src, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Keep, write_shortcut: true });
-        fs::write(&src, b"v2").unwrap();
-        // Missing updater exe -> Copy + write shortcut (whether .lnk exists or not).
-        assert_eq!(plan_updater_sync(&src, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Copy, write_shortcut: true });
-        fs::write(&lnk, b"lnk").unwrap();
-        assert_eq!(plan_updater_sync(&src, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Copy, write_shortcut: true });
-        // Outdated updater exe -> Swap + rewrite shortcut.
-        fs::write(&upd, b"v1").unwrap();
-        assert_eq!(plan_updater_sync(&src, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Swap, write_shortcut: true });
-        // Identical updater exe, missing shortcut -> Keep binary, recreate shortcut only.
-        fs::write(&upd, b"v2").unwrap();
-        fs::remove_file(&lnk).unwrap();
-        assert_eq!(plan_updater_sync(&src, &upd, &lnk), UpdaterSyncPlan { binary: BinarySync::Keep, write_shortcut: true });
-    }
 }
